@@ -78,9 +78,9 @@ print('Orbit, scores, timelines and media verified for all ten examples.')
 
 gallery=read(ROOT/'assets/galleryData.js')
 assert gallery['groups']=={name:[r[0] for r in rows] for name,rows in GROUPS.items()}
-assert len(GROUPS)==9 and all(len(rows)==4 for rows in GROUPS.values())
+assert len(GROUPS)==12 and all(len(rows)==4 for rows in GROUPS.values())
 picks={row[0]:row for group in GROUPS.values() for row in group}
-assert set(picks)==set(gallery['clips']) and len({row[1] for row in picks.values()})==36
+assert set(picks)==set(gallery['clips']) and len({row[1] for row in picks.values()})==48
 assert {d['source'] for d in gallery['clips'].values()}=={row[0] for row in board['sets'].values()}
 assert gallery['models']==['Astra 6.3','Sol 6.2','Opus 5.5']
 for key,data in gallery['clips'].items():
@@ -100,5 +100,18 @@ for key,data in gallery['clips'].items():
         for model in range(len(gallery['models'])):
             check_image(folder/f'{tag}-{model}.webp',(min(count,4)*512,((count+3)//4)*384))
             assert all(0<=i<count for i in data['outside'].get(f'{tag}-{model}',[]))
-assert len(list((ROOT/'media').rglob('*.mp4')))==54
-print('Gallery verified for 36 scenes, 13 sources and 108 reconstructions. All 54 videos decoded.')
+
+analytics=read(ROOT/'assets/analyticsData.js')
+assert [m['name'] for m in analytics['models']]==[m['name'] for m in board['models']]
+assert sum(1 for m in analytics['models'] if not m['open'] and m['sub']['all']['cost']>0)==12
+assert all(m['sub']['all']['tok']>0 and m['sub']['all']['wall_s']>0 for m in analytics['models'])
+all_fam=next(f for f in analytics['families'] if f['code']=='all')
+assert (all_fam['fail'],all_fam['good'])==(425,3756)
+assert len(analytics['stereo']['clips'])==60 and sum(c['gain']>0 for c in analytics['stereo']['clips'])==56
+assert len(analytics['wallExtra'])==16
+for w in analytics['wallExtra']:
+    check_film(ROOT/'media/wall/clips'/f"{w['key']}.mp4")
+    check_image(ROOT/'media/wall/clips'/f"{w['key']}.webp",(320,240))
+
+assert len(list((ROOT/'media').rglob('*.mp4')))==82
+print('Gallery verified for 48 scenes (144 reconstructions) + 16 wall extras + analyticsData. All 82 videos decoded.')

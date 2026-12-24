@@ -32,8 +32,24 @@ async function run(browser, width){
     await action('.menu');await action('#nav a[href="#leaderboard"]');
     assert.equal(await page.$eval('.menu',e=>e.getAttribute('aria-expanded')),'false');
   }
+  await page.$eval('#showcase',e=>e.scrollIntoView());
+  assert.equal(await page.$$eval('#task-wall .wall-row',els=>els.length),3);
+  await page.$eval('[data-wall-filter="manip"]',e=>e.click());
+  assert.equal(await page.$$eval('#task-wall .wall-row',els=>els.length),2);
+  await page.$eval('[data-wall-filter="all"]',e=>e.click());
+  assert.equal(await page.$$eval('#task-wall .wall-row',els=>els.length),3);
   await page.$eval('#leaderboard',e=>e.scrollIntoView());
   assert.equal(await page.$$eval('#ranking li',els=>els.length),15);
+  await page.$eval('[data-board-view="matrix"]',e=>e.click());
+  assert.equal(await page.$$eval('#matrix-view tbody:first-of-type tr',els=>els.length),15);
+  await page.$eval('[data-msort="cm"]',e=>e.click());
+  await page.$eval('[data-board-view="drop"]',e=>e.click());
+  assert.equal(await page.$$eval('#pareto-svg .p-node',els=>els.length),12);
+  await page.$eval('[data-px="tok"]',e=>e.click());
+  assert.equal(await page.$$eval('#pareto-svg .p-node',els=>els.length),15);
+  await page.$eval('[data-px="wall"]',e=>e.click());
+  assert.equal(await page.$$eval('#pareto-svg .p-node',els=>els.length),15);
+  await page.$eval('[data-px="cost"]',e=>e.click());
   for(const k of await page.$$eval('#source option',els=>els.map(el=>el.value))){
     await page.select('#source',k);
     for(const [metric,cls] of [['seen','seen'],['novel','moved']]){
@@ -106,7 +122,7 @@ async function run(browser, width){
   await click('collection','back');
   await galleryModel(0);
   const groups=await page.evaluate(()=>Object.values(galleryData.groups));
-  assert.equal(groups.length,9);
+  assert.equal(groups.length,12);
   for(const [n,keys] of groups.entries()){
     await page.$eval('[data-reel="'+(n+1)+'"]',el=>el.click());
     await ready('collection');
@@ -142,6 +158,9 @@ async function run(browser, width){
   await click('banana','input');
   await present('physics');await click('physics','hover');
   assert.equal(await text('#physics figure:last-child b'),'0.28');
+  assert.equal(await page.$$eval('#collapse-chart .c-row',els=>els.length),13);
+  await page.$eval('[data-cm="drop"]',e=>e.click());
+  await page.$eval('[data-cm="rate"]',e=>e.click());
   await present('shadows');await click('shadows','input');await click('shadows','az090');
   await present('bowl');await click('bowl','cam2');await click('bowl','lift');
   assert.equal(await text('#bowl output'),'Frame 38');
@@ -149,6 +168,8 @@ async function run(browser, width){
   for(const id of ['v1','v5','v6','v3','surface','surface'])await click('coffee',id);
   assert.equal(await text('#coffee .key-seen'),'28% observed');
   await present('boxes');
+  assert.equal(await page.$$eval('#stereo-svg .s-pt',els=>els.length),60);
+  assert.equal(await page.$$eval('#ray-bars .ray-group',els=>els.length),3);
   await click('boxes','box9');
   for(const [key,v] of [['C8','0.53'],['V2','0.97'],['supported','0.97'],['C16','0.92']]){
     await click('boxes',key);
@@ -160,7 +181,7 @@ async function run(browser, width){
     await page.setViewport({width:w,height:900,isMobile:mobile,hasTouch:mobile});
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),w);
   }
-  console.log('Passed',width,'px, including 14 rankings, eight players, 36 gallery scenes, continuous play and linked seeking.');
+  console.log('Passed',width,'px, including 64-clip wall, Pareto frontier, 10-metric table, 48 gallery scenes, and diagnostic plots.');
   await page.close();
 }
 (async()=>{

@@ -55,6 +55,24 @@ GROUPS = {
         ('thick', 'LB_DX3_b07_k025', 'az090', 'Thickness', (115, 184, 282)),
         ('air', 'LB_DX2_b02_l050_shOn', 'az090', 'Suspended wedge', (90, 135, 350)),
     ],
+    'Appliances': [
+        ('capsule', 'RX_ARC_s01_capsulemachineuse02_v8_f0090', 'v6', 'Capsule maker', (175, 315, 380)),
+        ('mixer', 'RX_ARC_s01_mixeruse02_v4_f0150', 'v3', 'Stand mixer', (377, 237, 363)),
+        ('espresso', 'RX_ARC_s04_espressomachineuse01retake_v4_f0150', 'v3', 'Espresso maker', (225, 250, 480)),
+        ('phone', 'RX_ARC_s01_phoneuse01_v3_f0090', 'v1', 'Flip phone', (153, 295, 432)),
+    ],
+    'Turntables': [
+        ('chopper', 'RW_UCO_helicopter_904407492954', 'd040', 'Toy chopper', (178, 0, 768)),
+        ('cooker', 'RW_UCO_cooker_5331695869462', 'd040', 'Pressure cooker', (120, 40, 720)),
+        ('train', 'R2_toytrain_399_51323_100753_w1', 'az135', 'Toy train', (332, 0, 989)),
+        ('toaster', 'R2_toaster_372_41229_82130_w1', 'az090', 'Chrome toaster', (0, 457, 1057)),
+    ],
+    'Cues & grasp': [
+        ('pitcher', 'RX_DEX_s01_20200709145837_c7', 'cam3', 'Blue pitcher', (125, 65, 485)),
+        ('brick', 'RX_DEX_s04_20200903113734_c5', 'cam1', 'Foam brick', (150, 110, 450)),
+        ('pile', 'LH_0010', 'az090', 'Teapot & shoe', (0, 0, 640)),
+        ('unshadowed', 'LB_DX2_b10_l075_shOff', 'az090', 'No-shadow block', (111, 215, 225)),
+    ],
 }
 
 # Head centres in 192 x 144 preview coordinates at each of the 16 input instants.

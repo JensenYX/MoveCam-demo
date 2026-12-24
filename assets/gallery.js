@@ -12,7 +12,7 @@ function initGallery(){
   const groupOf=key=>sets.findIndex(([,keys],i)=>i>0&&keys.includes(key));
   const poster=(key,file)=>assetPath('media/gallery/'+key+'/'+file+'.webp');
   const thumb=key=>`<img loading="lazy" src="${poster(key,'thumb')}" alt="">`;
-  const covers=['','drill','bat','iron','mat','bowl','boots','dragon','dump','spin'];
+  const covers=['','drill','bat','iron','mat','bowl','boots','dragon','dump','spin','mixer','chopper','pitcher'];
   strip.innerHTML=sets.map(([title,keys],n)=>`
     <button aria-pressed="${!n}" aria-controls="collection" data-reel="${n}">
       <span>${n?thumb(covers[n]):keys.map(thumb).join('')}</span>${title}
@@ -162,6 +162,18 @@ function initGallery(){
     refresh(true,true);
     framePlayer();
   };
+  window.openGalleryClip=(key,groupIndex=null)=>{
+    if(key && library[key]){
+      opened=key;
+      tab=groupOf(key);
+      sequence(false);
+      refresh(true,true);
+      framePlayer();
+    }else if(groupIndex!=null){
+      select(groupIndex);
+      framePlayer();
+    }
+  };
   return player;
 }
 
@@ -202,5 +214,17 @@ const observations={
   spin:'The thin edge comes into view twice during a full turn.',
   orbiting:'The camera moves past the inner corner of the blue block.',
   thick:'Switch between Astra 6.3 and Sol 6.2 to compare the thickness of the upright.',
-  air:'Follow the shadow below the wedge, then compare the height each model predicts.'
+  air:'Follow the shadow below the wedge, then compare the height each model predicts.',
+  capsule:'Follow the hinged lever as the hands lift and tilt the machine.',
+  mixer:'Astra 6.3 scores 0.96 on Input yet drops to 0.45 on Moved as the mixer head tilts.',
+  espresso:'Track the handle against the white housing across the turn.',
+  phone:'Watch the upper clamshell open away from the keypad in the side view.',
+  chopper:'Follow the rotor blades and tail boom as the camera circles the table.',
+  cooker:'Track the black lid handle relative to the pot rim from the held-out angle.',
+  train:'Compare the length of the locomotive boiler from the side camera.',
+  toaster:'Follow the bread slots as the camera walks past the chrome housing.',
+  pitcher:'Watch the lifted blue pitcher clear the red bowl and coffee tin below.',
+  brick:'Follow the red foam block as the hand lifts it off the tabletop.',
+  pile:'Watch the white teapot and shoe settle amongst the scattered blocks.',
+  unshadowed:'Without a floor shadow, models match the 2D outline at 0.99 while drifting in depth.'
 };

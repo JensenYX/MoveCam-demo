@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="assets/site.css">
   <script>window.clips={}</script>
   <script defer src="assets/boardData.js"></script>
+  <script defer src="assets/analyticsData.js"></script>
   <script defer src="assets/orbitData.js"></script>
   <script defer src="assets/galleryData.js"></script>
   <script defer src="media/ball/data.js"></script>
@@ -27,6 +28,8 @@
   <script defer src="assets/player.js"></script>
   <script defer src="assets/gallery.js"></script>
   <script defer src="assets/scenes.js"></script>
+  <script defer src="assets/wall.js"></script>
+  <script defer src="assets/analytics.js"></script>
 </head>
 <body id="top">
 <a class="skip" href="#camera">Skip to the videos</a>
@@ -85,24 +88,108 @@
       <p>We measure this effect with <strong>MoveCam</strong>, a benchmark of 690 tasks led by 480 filmed clips with calibrated viewpoints, where each submission is frozen in its own coordinates and scored from withheld cameras on surfaces shown in the video. All 15 coding models and four 3D vision models drop when the camera moves, even after checking their own input renders. On a single video, picking the program that looks closest to the input footage often chooses a worse 3D scene and misleads self revision.</p>
       <p>Crowded tabletops rarely hide such drift because floor contact and neighbours block depth errors, whereas midair objects easily look right on screen while floating off target. Writing 3D scene code still beats lifting depth maps into 3D because code builds solid objects rather than hollow front faces, and trading frames for a second camera resolves most of the remaining midair drift.</p>
     </div>
+    <div class="takeaways" aria-label="Key findings">
+      <div>
+        <span class="tk-num">01 · Parallax Drop</span>
+        <strong>0.89 → 0.75</strong>
+        <p>Every evaluated coding and 3D vision model drops on withheld cameras; lifted depth maps lose nearly half their score (0.85 → 0.46).</p>
+      </div>
+      <div>
+        <span class="tk-num">02 · Self-Revision Trap</span>
+        <strong>5.1% Reversed</strong>
+        <p>On individual clips, picking the closer 2D input match reverses the true 3D winner for 1 in 20 non-tied candidate pairs.</p>
+      </div>
+      <div>
+        <span class="tk-num">03 · Contact vs. Midair</span>
+        <strong>0% vs. 50.6%</strong>
+        <p>Accurate input replays never collapse in 9-object Clutter (0 / 497), whereas half of Hover replays (86 / 170) drift off target.</p>
+      </div>
+      <div>
+        <span class="tk-num">04 · Stereo Budget</span>
+        <strong>0.68 → 0.87</strong>
+        <p>Splitting the same 16 input frames across two viewpoints (8 + 8) resolves midair scale drift on 56 of 60 paired scenes.</p>
+      </div>
+    </div>
   </header>
   <noscript>Enable JavaScript to compare models and change cameras.</noscript>
 
+  <section class="wall-section" id="showcase" aria-label="MoveCam benchmark task showcase">
+    <div class="wrap wall-head">
+      <div>
+        <div class="eyebrow"><span>Benchmark Overview · 64 Sampled Clips Across 13 Sources</span></div>
+        <h2>MoveCam Task Showcase</h2>
+      </div>
+      <div class="wall-filters" role="group" aria-label="Filter showcase by domain">
+        <button data-wall-filter="all" aria-pressed="true">All 64</button>
+        <button data-wall-filter="manip" aria-pressed="false">Manipulation</button>
+        <button data-wall-filter="walks" aria-pressed="false">Rigs &amp; Walks</button>
+        <button data-wall-filter="cues" aria-pressed="false">Physics &amp; Cues</button>
+      </div>
+    </div>
+    <div class="wall-marquee" id="task-wall"></div>
+    <p class="wrap wall-foot">690 tasks span 480 calibrated real-world recordings and 210 controlled diagnostic clips. Hover any clip to inspect Astra 6.3’s parallax drop; select any tile to open its 3D reconstruction in the <a href="#gallery">48-scene interactive archive ↓</a></p>
+  </section>
+
   <section class="wrap chapter" id="leaderboard">
-    <div class="eyebrow"><span>01 / Benchmark Ranking</span></div>
-    <div class="heading"><h2>Leaderboard</h2><label class="source"><span>Scene source</span><select id="source" aria-label="Scene source"></select><i class="chev"></i></label></div>
+    <div class="eyebrow"><span>01 / Benchmark Ranking &amp; Compute Frontier</span></div>
+    <div class="heading">
+      <h2>Leaderboard</h2>
+      <div class="board-controls">
+        <div class="view-switch" role="group" aria-label="Leaderboard display mode">
+          <button data-board-view="drop" aria-pressed="true">Parallax drop</button>
+          <button data-board-view="matrix" aria-pressed="false">Full 10-metric table</button>
+        </div>
+        <label class="source"><span>Scene source</span><select id="source" aria-label="Scene source"></select><i class="chev"></i></label>
+      </div>
+    </div>
     <p class="lead">Each model sees 16 frames from one camera. <b>Input</b> measures how well its reconstruction matches that view. <b>Moved</b> measures the same scene from cameras held back for testing. The distance between the dots shows the drop.</p>
     <div class="board">
       <div class="board-bar"><span id="count" aria-live="polite"></span><button id="replay">Replay camera shift</button></div>
-      <div class="board-head row">
-        <span>#</span><span>Model</span><span class="scale"><span>0</span><span>0.25</span><span>0.50</span><span>0.75</span><span>1</span></span>
-        <button data-sort="seen" aria-pressed="false"><i class="open-dot"></i>Input</button>
-        <button data-sort="novel" aria-pressed="true"><i class="closed-dot"></i>Moved</button>
-        <span>Gap</span><span class="watch-head">Watch</span>
+      <div id="drop-view">
+        <div class="board-head row">
+          <span>#</span><span>Model</span><span class="scale"><span>0</span><span>0.25</span><span>0.50</span><span>0.75</span><span>1</span></span>
+          <button data-sort="seen" aria-pressed="false"><i class="open-dot"></i>Input</button>
+          <button data-sort="novel" aria-pressed="true"><i class="closed-dot"></i>Moved</button>
+          <span>Gap</span><span class="watch-head">Watch</span>
+        </div>
+        <ol id="ranking" aria-label="Coding model rankings"></ol>
       </div>
-      <ol id="ranking" aria-label="Coding model rankings"></ol>
+      <div id="matrix-view" hidden></div>
     </div>
-    <div class="board-note"><span>Open a model for more scores. Watch it on the exercise ball or <a href="#gallery">explore 36 more scenes →</a></span><span id="sort-note"></span></div>
+    <div class="board-note"><span>Open a model for more scores. Watch it on the exercise ball or <a href="#gallery">explore 48 more scenes →</a></span><span id="sort-note"></span></div>
+
+    <div class="pareto-card" id="pareto-section">
+      <div class="pareto-head">
+        <div>
+          <h3>Reconstruction quality vs. compute</h3>
+          <p id="pareto-sub">Mean held-out 3D score against estimated API cost per scene across 690 tasks.</p>
+        </div>
+        <div class="pareto-controls">
+          <div class="seg-group" role="group" aria-label="Vertical metric" id="pareto-y">
+            <button data-py="novel" aria-pressed="true">Moved</button>
+            <button data-py="seen" aria-pressed="false">Input</button>
+            <button data-py="novel60" aria-pressed="false">60°+</button>
+          </div>
+          <div class="seg-group seg-dark" role="group" aria-label="Horizontal compute axis" id="pareto-x">
+            <button data-px="cost" aria-pressed="true">Cost</button>
+            <button data-px="tok" aria-pressed="false">Tokens</button>
+            <button data-px="wall" aria-pressed="false">Wall time</button>
+          </div>
+          <button class="ci-toggle" id="pareto-ci" aria-pressed="true">95% CI</button>
+        </div>
+      </div>
+      <div class="pareto-stage">
+        <svg id="pareto-svg" viewBox="0 0 1060 456" role="img" aria-label="Pareto frontier of 3D reconstruction score versus compute"></svg>
+        <div class="chart-tip" id="pareto-tip" hidden></div>
+      </div>
+      <div class="pareto-foot">
+        <span><i class="legend-frontier"></i>Pareto frontier</span>
+        <span><i class="legend-node-p"></i>Frontier model</span>
+        <span><i class="legend-node-d"></i>Dominated / self-hosted FP8</span>
+        <span class="pareto-note" id="pareto-note">Costs use published list rates per million input/output tokens (including visual repair turns).</span>
+      </div>
+    </div>
+
     <details class="vision">
       <summary>How do 3D vision models compare?<i class="chev"></i></summary>
       <p>On 630 scenes with 3D references, the vision models receive object masks and use the ground plane to set scale. Astra 6.3 builds its scene from the video without masks.</p>
@@ -144,12 +231,12 @@
   </section>
 
   <section class="chapter wrap" id="gallery">
-    <div class="eyebrow"><span>03 / Scene Archive</span><span class="credit">36 Clips · 13 Sources</span></div>
+    <div class="eyebrow"><span>03 / Scene Archive</span><span class="credit">48 Clips · 13 Sources</span></div>
     <div class="heading">
       <h2>Video gallery</h2>
       <button id="play-all" aria-pressed="false"></button>
     </div>
-    <p class="lead">How well does a reconstruction hold up from a new angle? Compare three models across 36 scenes from all 13 sources. Open any clip to watch the input video and both views together.</p>
+    <p class="lead">How well does a reconstruction hold up from a new angle? Compare three models across 48 scenes from all 13 sources. Open any clip to watch the input video and both views together.</p>
     <div class="reels" role="group" aria-label="Collections"></div>
     <div class="player" id="collection" role="group" aria-label="Scene comparisons"></div>
   </section>
@@ -163,11 +250,26 @@
   </section>
 
   <section class="chapter wrap" id="cues">
-    <div class="eyebrow"><span>05 / Spatial Constraints</span><span class="credit">Generated scenes</span></div>
+    <div class="eyebrow"><span>05 / Spatial Constraints</span><span class="credit">Generated &amp; Filmed</span></div>
     <div class="heading"><h2>What holds an object in place?</h2></div>
     <p class="lead">As the objects settle, the floor and neighbouring shapes limit where each one can sit. Now switch to a single block in midair. How far could it move without changing its outline?</p>
     <div id="physics" class="player" role="group" aria-label="Clutter and hovering block comparison"></div>
     <p class="caption">Among reconstructions scoring at least 0.80 on Input, <strong>0 of 497</strong> in Clutter fell below 0.50 on Moved. For Hover, <strong>86 of 170</strong> did.</p>
+
+    <div class="diag-card" id="collapse-card">
+      <div class="diag-head">
+        <div>
+          <h4>When a convincing input replay conceals a 3D collapse</h4>
+          <p>Share of runs reaching Input ≥ 0.80 that drop below Moved 0.50 across all 13 sources (425 of 3,756 accurate input replays).</p>
+        </div>
+        <div class="seg-group" role="group" aria-label="Collapse chart metric" id="collapse-mode">
+          <button data-cm="rate" aria-pressed="true">Hidden collapse %</button>
+          <button data-cm="drop" aria-pressed="false">Mean Input → Moved</button>
+        </div>
+      </div>
+      <div id="collapse-chart" class="collapse-grid"></div>
+    </div>
+
     <h3>Follow the shadow</h3>
     <p class="lead">These blocks grow larger as they move farther away. Their outlines match from the input camera. Look at the shadow on the tiles, then compare the side views.</p>
     <div id="shadows" class="player" role="group" aria-label="Shadow and distance comparison"></div>
@@ -186,11 +288,28 @@
   </section>
 
   <section class="chapter wrap" id="two">
-    <div class="eyebrow"><span>07 / Viewpoint Budget</span><span class="credit">ARCTIC</span></div>
+    <div class="eyebrow"><span>07 / Viewpoint Budget</span><span class="credit">ARCTIC &amp; DexYCB</span></div>
     <div class="heading"><h2>A second camera</h2></div>
     <p class="lead">Sol 6.2 estimates the box’s depth more accurately with eight frames from each of two cameras than with all 16 frames from camera A.</p>
     <div id="boxes" class="player" role="group" aria-label="Box reconstruction with one or two cameras"></div>
     <p class="caption">A third camera checks the box in each reconstruction. At frame 9, the box in midair sits 32 cm too close with a single input camera. With two cameras, the error along that line of sight falls below a millimetre.</p>
+
+    <div class="diag-card stereo-card" id="stereo-section">
+      <div class="diag-head">
+        <div>
+          <h4>Across 60 clips: trading half the frames for a second viewpoint</h4>
+          <p>Left: per-clip Moved score for Sol 6.2 before (1×16) and after (2×8) splitting frames across two cameras (56 of 60 improve). Right: median error along camera A’s viewing ray.</p>
+        </div>
+      </div>
+      <div class="stereo-grid">
+        <div class="stereo-plot-wrap">
+          <svg id="stereo-svg" viewBox="0 0 460 360" role="img" aria-label="60-clip scatter comparing one camera 16 frames against two cameras 8 frames each"></svg>
+          <div class="chart-tip" id="stereo-tip" hidden></div>
+        </div>
+        <div class="ray-bars" id="ray-bars"></div>
+      </div>
+    </div>
+
     <div class="closing">
       <div class="closing-scores" aria-hidden="true">
         <div><span>1 Camera · 16 Frames</span><strong>0.68</strong></div>
