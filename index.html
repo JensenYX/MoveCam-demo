@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#fcfbf8">
+  <meta name="theme-color" content="#f5f4ef">
   <meta name="robots" content="noindex,nofollow">
   <title>MoveCam · Looks Right Until the Camera Moves</title>
   <meta name="description" content="Compare 3D scenes reconstructed from video. Watch the same motion through the input camera and through cameras the models never saw.">
@@ -50,6 +50,9 @@
           <g id="camera-icon" fill="#fcfbf8" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round">
             <rect x="-17" y="-8" width="21" height="16" rx="2"/><path d="M4-4 13-8V8L4 4Z"/>
           </g>
+          <g id="stage-camera" fill="#181b20" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round">
+            <rect x="-17" y="-8" width="21" height="16" rx="2"/><path d="M4-4 13-8V8L4 4Z"/>
+          </g>
         </defs>
         <g stroke="#98a3b0" stroke-width="1">
           <ellipse cx="160" cy="47" rx="118" ry="22" transform="rotate(-10 160 47)" stroke-dasharray="3 4"/>
@@ -67,10 +70,17 @@
         <circle cx="172" cy="47" r="28" stroke="#bf4937" stroke-width="1.9"/>
       </svg>
     </div>
+    <p class="kicker">3D Video Reconstruction Benchmark</p>
     <h1>Looks Right Until the Camera Moves<span class="sr">:</span></h1>
     <p class="subtitle">Evaluating 3D Reconstruction from Video</p>
+    <div class="scale-strip" aria-label="Benchmark overview">
+      <div><strong>690</strong><span>Evaluated tasks</span></div>
+      <div><strong>480</strong><span>Calibrated clips</span></div>
+      <div><strong>13</strong><span>Scene sources</span></div>
+      <div><strong>15 + 4</strong><span>Coding &amp; 3D models</span></div>
+    </div>
     <div class="abstract">
-      <h2>Abstract</h2>
+      <h2><span>00</span>Abstract</h2>
       <p>Turning a casual video into an interactive 3D world where cameras roam freely and robots act in space requires recovering where objects truly sit in 3D, yet most benchmarks still grade reconstructions from the input camera or rescale them to fit the answer. Pushing an object farther away while scaling it up proportionally leaves its 2D image unchanged, so a scene that looks solid from the recording camera can turn out to be hollow or misplaced once the viewpoint moves, a discrepancy we call the <em>Hollywood effect</em>.</p>
       <p>We measure this effect with <strong>MoveCam</strong>, a benchmark of 690 tasks led by 480 filmed clips with calibrated viewpoints, where each submission is frozen in its own coordinates and scored from withheld cameras on surfaces shown in the video. All 15 coding models and four 3D vision models drop when the camera moves, even after checking their own input renders. On a single video, picking the program that looks closest to the input footage often chooses a worse 3D scene and misleads self revision.</p>
       <p>Crowded tabletops rarely hide such drift because floor contact and neighbours block depth errors, whereas midair objects easily look right on screen while floating off target. Writing 3D scene code still beats lifting depth maps into 3D because code builds solid objects rather than hollow front faces, and trading frames for a second camera resolves most of the remaining midair drift.</p>
@@ -79,6 +89,7 @@
   <noscript>Enable JavaScript to compare models and change cameras.</noscript>
 
   <section class="wrap chapter" id="leaderboard">
+    <div class="eyebrow"><span>01 / Benchmark Ranking</span></div>
     <div class="heading"><h2>Leaderboard</h2><label class="source"><span>Scene source</span><select id="source" aria-label="Scene source"></select><i class="chev"></i></label></div>
     <p class="lead">Each model sees 16 frames from one camera. <b>Input</b> measures how well its reconstruction matches that view. <b>Moved</b> measures the same scene from cameras held back for testing. The distance between the dots shows the drop.</p>
     <div class="board">
@@ -101,21 +112,24 @@
   </section>
 
   <section class="chapter wrap" id="camera">
-    <div class="heading"><h2>The Hollywood effect</h2><span class="credit">BEHAVE</span></div>
+    <div class="eyebrow"><span>02 / Parallax Drift</span><span class="credit">BEHAVE</span></div>
+    <div class="heading"><h2>The Hollywood effect</h2></div>
     <p class="lead">Watch the player lift the ball to chest height. In the input view, the three blue balls closely follow the red outline. Switch to the side camera and watch where each ball goes.</p>
     <div id="ball" class="player" role="group" aria-label="Exercise ball comparison"></div>
     <p class="caption">The red outline traces the true ball, even when the player blocks the camera. At frame 9, Qwen4 Max puts the ball <strong>54 cm too far away</strong> and makes it 18% too large. The two errors nearly cancel in the input view.</p>
 
     <div class="orbit" id="orbit">
       <div class="orbit-text">
+        <span class="sub-eyebrow">Virtual Camera Rig · Frame 09</span>
         <h3>Walk around frame 9</h3>
         <p>Drag the virtual camera around the ball. At 90° the depth error stretches across the image. From the opposite side, the centres almost line up again.</p>
         <div class="arc" aria-hidden="true">
           <svg viewBox="0 0 272 80" fill="none">
-            <path d="M13 68 Q136 -47 259 68" stroke="#b8bfca" stroke-dasharray="3 4"/>
-            <circle cx="136" cy="68" r="6" fill="#285493"/>
-            <path id="sight" stroke="#8195b3" d="M136 68V10"/>
-            <use href="#camera-icon" id="lens" transform="translate(136 11) scale(.63) rotate(90)" color="#234f8b"/>
+            <path d="M13 68 Q136 -47 259 68" stroke="#535965" stroke-dasharray="3 4"/>
+            <circle cx="136" cy="68" r="6" fill="#7096ca"/>
+            <circle cx="136" cy="68" r="10.5" stroke="#d4624a" stroke-width="1.2" opacity=".75"/>
+            <path id="sight" stroke="#8e949f" d="M136 68V10"/>
+            <use href="#stage-camera" id="lens" transform="translate(136 11) scale(.63) rotate(90)" color="#e6e5e0"/>
           </svg>
         </div>
         <div class="angle"><input type="range" id="degrees" min="0" max="180" step="1" value="90" aria-label="Virtual camera angle"><output for="degrees">90°</output></div>
@@ -130,6 +144,7 @@
   </section>
 
   <section class="chapter wrap" id="gallery">
+    <div class="eyebrow"><span>03 / Scene Archive</span><span class="credit">36 Clips · 13 Sources</span></div>
     <div class="heading">
       <h2>Video gallery</h2>
       <button id="play-all" aria-pressed="false"></button>
@@ -140,14 +155,16 @@
   </section>
 
   <section class="chapter wrap" id="choice">
-    <div class="heading"><h2>A change of view reverses the ranking</h2><span class="credit">HO-3D</span></div>
+    <div class="eyebrow"><span>04 / Model Selection</span><span class="credit">HO-3D</span></div>
+    <div class="heading"><h2>A change of view reverses the ranking</h2></div>
     <p class="lead">Sol 6.2 matches the banana’s outline more closely in the input video, but <strong>Opus 5.5 scores higher in all four test views.</strong> At frame 48, Sol’s depth error is 3.13 cm, compared with 1.01 cm for Opus.</p>
     <div id="banana" class="player" role="group" aria-label="Banana reconstructions by Sol 6.2 and Opus 5.5"></div>
     <p class="caption">Across all 690 scenes, Input and Moved rank the 15 models in the same order. On individual clips, Moved reverses the order for <strong>5.1% of model pairs</strong> whose Input scores differ by more than 0.05.</p>
   </section>
 
   <section class="chapter wrap" id="cues">
-    <div class="heading"><h2>What holds an object in place?</h2><span class="credit">Generated scenes</span></div>
+    <div class="eyebrow"><span>05 / Spatial Constraints</span><span class="credit">Generated scenes</span></div>
+    <div class="heading"><h2>What holds an object in place?</h2></div>
     <p class="lead">As the objects settle, the floor and neighbouring shapes limit where each one can sit. Now switch to a single block in midair. How far could it move without changing its outline?</p>
     <div id="physics" class="player" role="group" aria-label="Clutter and hovering block comparison"></div>
     <p class="caption">Among reconstructions scoring at least 0.80 on Input, <strong>0 of 497</strong> in Clutter fell below 0.50 on Moved. For Hover, <strong>86 of 170</strong> did.</p>
@@ -157,7 +174,8 @@
   </section>
 
   <section class="chapter wrap" id="surfaces">
-    <div class="heading"><h2>What does the camera see?</h2><span class="credit">DexYCB &amp; ARCTIC</span></div>
+    <div class="eyebrow"><span>06 / Visibility &amp; Depth</span><span class="credit">DexYCB &amp; ARCTIC</span></div>
+    <div class="heading"><h2>What does the camera see?</h2></div>
     <h3 id="depth">The missing back of the mug</h3>
     <p class="lead">As the hand lifts the red bowl, keep an eye on the mug beside it. From the side, a depth map reveals a thin front surface. Even giving VGGT the true depth scale leaves the mug open.</p>
     <div id="bowl" class="player" role="group" aria-label="Multi-object depth comparison"></div>
@@ -168,11 +186,17 @@
   </section>
 
   <section class="chapter wrap" id="two">
-    <div class="heading"><h2>A second camera</h2><span class="credit">ARCTIC</span></div>
+    <div class="eyebrow"><span>07 / Viewpoint Budget</span><span class="credit">ARCTIC</span></div>
+    <div class="heading"><h2>A second camera</h2></div>
     <p class="lead">Sol 6.2 estimates the box’s depth more accurately with eight frames from each of two cameras than with all 16 frames from camera A.</p>
     <div id="boxes" class="player" role="group" aria-label="Box reconstruction with one or two cameras"></div>
     <p class="caption">A third camera checks the box in each reconstruction. At frame 9, the box in midair sits 32 cm too close with a single input camera. With two cameras, the error along that line of sight falls below a millimetre.</p>
     <div class="closing">
+      <div class="closing-scores" aria-hidden="true">
+        <div><span>1 Camera · 16 Frames</span><strong>0.68</strong></div>
+        <i>→</i>
+        <div><span>2 Cameras · 8 + 8 Frames</span><strong class="accent">0.87</strong></div>
+      </div>
       <p>Sixteen images. Two viewpoints.</p>
       <span>Across 60 clips, the mean Moved score for Sol 6.2 rises from <b>0.68</b> to <b>0.87</b> when the same 16 images are split between two cameras.</span>
     </div>

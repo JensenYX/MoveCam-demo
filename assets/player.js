@@ -2,29 +2,237 @@
 // Each panel maps the four-second playback clock to its own measured poses.
 const scenes = [];
 let activePlayer=null;
+
+const STUDIO_SVG = `<svg aria-hidden="true" width="0" height="0" style="position:fixed;width:0;height:0;overflow:hidden;pointer-events:none">
+  <defs>
+    <filter id="mc-studio" color-interpolation-filters="sRGB" x="0%" y="0%" width="100%" height="100%">
+      <!-- Detect cool/slate 3D meshes (including specular highlights) vs. pale background & floor grids -->
+      <feColorMatrix in="SourceGraphic" type="matrix"
+        values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -27 0 22 0 2.35" result="mCool"/>
+      <!-- Detect warm amber hidden-surface regions with smooth anti-aliased edge ramp -->
+      <feColorMatrix in="SourceGraphic" type="matrix"
+        values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  4.4 0 -4.4 0 -0.38" result="mWarm"/>
+      <feComposite in="mCool" in2="mWarm" operator="arithmetic" k1="0" k2="1" k3="1" k4="0" result="fgAlpha"/>
+      <!-- Sculpted mineral tonal contrast while preserving true cobalt & amber hues -->
+      <feColorMatrix in="SourceGraphic" type="matrix"
+        values="1.05 0 0 0 -0.02  0 1.05 0 0 -0.015  0 0 1.08 0 -0.01  0 0 0 1 0" result="richObj"/>
+      <feComposite in="richObj" in2="fgAlpha" operator="in" result="fgMasked"/>
+      <!-- Second alpha pass cleanly suppresses white anti-aliased edge fringes -->
+      <feComposite in="fgMasked" in2="fgAlpha" operator="in" result="fgClean"/>
+      <!-- Calm physical studio drop shadow beneath the 3D solid -->
+      <feDropShadow in="fgClean" dx="0" dy="5" stdDeviation="5.5" flood-color="#050608" flood-opacity="0.54" result="fgLit"/>
+      <!-- Remap pale void into velvety matte carbon (#16181d) while inverting z=0 floor grids -->
+      <feComponentTransfer in="SourceGraphic" result="darkStudio">
+        <feFuncR type="table" tableValues="0.22 0.20 0.19 0.18 0.17 0.16 0.15 0.16 0.175 0.082 0.090"/>
+        <feFuncG type="table" tableValues="0.23 0.21 0.20 0.19 0.18 0.17 0.16 0.17 0.185 0.089 0.098"/>
+        <feFuncB type="table" tableValues="0.26 0.24 0.22 0.21 0.20 0.19 0.18 0.19 0.205 0.105 0.114"/>
+      </feComponentTransfer>
+      <feComposite in="fgLit" in2="darkStudio" operator="over"/>
+    </filter>
+  </defs>
+</svg>`;
+
+function ensureStudioFilter(){
+  if(!document.getElementById('mc-studio')){
+    document.body.insertAdjacentHTML('beforeend', STUDIO_SVG);
+  }
+}
+
+let hatchPattern=null;
+function getHatchPattern(ctx){
+  if(hatchPattern)return hatchPattern;
+  const tile=document.createElement('canvas');
+  tile.width=8; tile.height=8;
+  const tctx=tile.getContext('2d');
+  tctx.strokeStyle='rgba(212, 98, 74, 0.13)';
+  tctx.lineWidth=1;
+  tctx.beginPath();
+  tctx.moveTo(-2,6); tctx.lineTo(6,-2);
+  tctx.moveTo(2,10); tctx.lineTo(10,2);
+  tctx.stroke();
+  return hatchPattern=ctx.createPattern(tile,'repeat');
+}
+
+const outlineStatsCache=new Map();
+function parseOutlineStats(outline){
+  if(outlineStatsCache.has(outline))return outlineStatsCache.get(outline);
+  let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+  let area2=0,cx6=0,cy6=0,totalPts=0,sumX=0,sumY=0;
+  const polys=outline.split('Z');
+  for(const poly of polys){
+    const nums=poly.match(/-?\d+(?:\.\d+)?/g);
+    if(!nums||nums.length<4)continue;
+    const n=nums.length>>1;
+    let pArea=0,pCx=0,pCy=0;
+    for(let i=0;i<n;i++){
+      const x0=+nums[i*2],y0=+nums[i*2+1];
+      const j=(i+1)%n;
+      const x1=+nums[j*2],y1=+nums[j*2+1];
+      if(x0<minX)minX=x0; if(x0>maxX)maxX=x0;
+      if(y0<minY)minY=y0; if(y0>maxY)maxY=y0;
+      sumX+=x0; sumY+=y0; totalPts++;
+      const cross=x0*y1-x1*y0;
+      pArea+=cross;
+      pCx+=(x0+x1)*cross;
+      pCy+=(y0+y1)*cross;
+    }
+    const s=pArea<0?-1:1;
+    area2+=s*pArea;
+    cx6+=s*pCx;
+    cy6+=s*pCy;
+  }
+  const stats=totalPts?{
+    minX,minY,maxX,maxY,
+    cx:area2>4?cx6/(3*area2):sumX/totalPts,
+    cy:area2>4?cy6/(3*area2):sumY/totalPts
+  }:null;
+  outlineStatsCache.set(outline,stats);
+  return stats;
+}
+
+const predCentroidCache=new WeakMap();
+function getPredictedCentroid(image,x,y,w,h){
+  let map=predCentroidCache.get(image);
+  if(!map){map=new Map();predCentroidCache.set(image,map);}
+  const key=`${x},${y},${w},${h}`;
+  if(map.has(key))return map.get(key);
+  let result=null;
+  try{
+    const sw=80,sh=60;
+    const probe=getPredictedCentroid.probe||(getPredictedCentroid.probe=Object.assign(document.createElement('canvas'),{width:sw,height:sh}));
+    const pctx=probe.getContext('2d',{willReadFrequently:true});
+    pctx.clearRect(0,0,sw,sh);
+    pctx.drawImage(image,x,y,w,h,0,0,sw,sh);
+    const data=pctx.getImageData(0,0,sw,sh).data;
+    let sumW=0,sx=0,sy=0;
+    for(let py=0;py<sh;py++){
+      for(let px=0;px<sw;px++){
+        const idx=(py*sw+px)*4;
+        const r=data[idx]/255,b=data[idx+2]/255;
+        const cool=-27*r+22*b+2.35;
+        const warm=4.4*(r-b)-0.38;
+        const wt=Math.max(0,Math.min(1,Math.max(cool,warm)));
+        if(wt>0.45){
+          sumW+=wt;
+          sx+=(px+0.5)*wt;
+          sy+=(py+0.5)*wt;
+        }
+      }
+    }
+    if(sumW>3){
+      result={cx:sx/sumW*(640/sw),cy:sy/sumW*(480/sh)};
+    }
+  }catch{
+    result=null;
+  }
+  map.set(key,result);
+  return result;
+}
+
 const labelButton=(action,label,glyph,attr='') =>
   `<button data-action="${action}" title="${label}" aria-label="${label}" ${attr}>${icon(glyph)}</button>`;
+
 function rangeProgress(el) {
-  el.style.setProperty('--progress', 100*(el.value-el.min)/(el.max-el.min)+'%');
+  const pct = 100*(el.value-el.min)/(el.max-el.min)+'%';
+  el.style.setProperty('--progress', pct);
+  el.parentElement?.style.setProperty('--progress', pct);
 }
+
+function drawCornerTicks(ctx,stats,pad,len,color){
+  if(!stats)return;
+  const x0=Math.max(3,stats.minX-pad),y0=Math.max(3,stats.minY-pad);
+  const x1=Math.min(637,stats.maxX+pad),y1=Math.min(477,stats.maxY+pad);
+  if(x1-x0<14||y1-y0<14)return;
+  const t=Math.min(len,(x1-x0)*0.24,(y1-y0)*0.24);
+  ctx.strokeStyle=color;
+  ctx.lineWidth=1;
+  ctx.beginPath();
+  ctx.moveTo(x0,y0+t); ctx.lineTo(x0,y0); ctx.lineTo(x0+t,y0);
+  ctx.moveTo(x1-t,y0); ctx.lineTo(x1,y0); ctx.lineTo(x1,y0+t);
+  ctx.moveTo(x0,y1-t); ctx.lineTo(x0,y1); ctx.lineTo(x0+t,y1);
+  ctx.moveTo(x1-t,y1); ctx.lineTo(x1,y1); ctx.lineTo(x1,y1-t);
+  ctx.stroke();
+}
+
 function drawTile(canvas, image, x,y,w,h,outline) {
+  ensureStudioFilter();
   const ctx=canvas.getContext('2d');
+  ctx.save();
+  ctx.fillStyle='#16181d';
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.filter='url(#mc-studio)';
   ctx.drawImage(image,x,y,w,h,0,0,canvas.width,canvas.height);
-  traceOutline(canvas,outline);
+  ctx.restore();
+  const pred=outline?getPredictedCentroid(image,x,y,w,h):null;
+  traceOutline(canvas,outline,false,pred);
 }
-function traceOutline(canvas,outline){
+
+function traceOutline(canvas,outline,isOverlay=true,pred=null){
   if (!outline) return;
   const ctx=canvas.getContext('2d');
   const path=new Path2D(outline);
+  const stats=parseOutlineStats(outline);
   ctx.save();
   ctx.scale(canvas.width/640,canvas.height/480);
   ctx.lineJoin='round';
-  ctx.strokeStyle='#fffdf8';
-  ctx.lineWidth=6;
-  ctx.stroke(path);
-  ctx.strokeStyle='#c93922';
-  ctx.lineWidth=3.5;
-  ctx.stroke(path);
+  ctx.lineCap='round';
+
+  if(isOverlay){
+    // Recorded video: crisp rangefinder contour with subtle dark contrast backing (no white sticker halo)
+    ctx.strokeStyle='rgba(10, 12, 16, 0.62)';
+    ctx.lineWidth=3.1;
+    ctx.stroke(path);
+    ctx.strokeStyle='#e26b50';
+    ctx.lineWidth=1.65;
+    ctx.stroke(path);
+    drawCornerTicks(ctx,stats,5,6,'rgba(237, 237, 235, 0.58)');
+  }else{
+    // 3D studio viewport: restrained 7% matte terracotta veil + fine micro-hatch + 1.35px contour
+    ctx.fillStyle='rgba(212, 98, 74, 0.072)';
+    ctx.fill(path);
+    ctx.save();
+    ctx.clip(path);
+    ctx.fillStyle=getHatchPattern(ctx);
+    ctx.fillRect(0,0,640,480);
+    ctx.restore();
+
+    ctx.strokeStyle='rgba(10, 12, 15, 0.55)';
+    ctx.lineWidth=2.5;
+    ctx.stroke(path);
+    ctx.strokeStyle='#d4624a';
+    ctx.lineWidth=1.35;
+    ctx.stroke(path);
+    drawCornerTicks(ctx,stats,5,5.5,'rgba(237, 237, 235, 0.26)');
+
+    if(stats && pred){
+      const dx=pred.cx-stats.cx, dy=pred.cy-stats.cy;
+      const dist=Math.hypot(dx,dy);
+      if(dist>9){
+        // Quiet rangefinder leader line connecting true centroid (+) to predicted centroid (•)
+        ctx.strokeStyle='rgba(212, 98, 74, 0.78)';
+        ctx.lineWidth=1.1;
+        ctx.beginPath();
+        ctx.moveTo(stats.cx-3.5,stats.cy); ctx.lineTo(stats.cx+3.5,stats.cy);
+        ctx.moveTo(stats.cx,stats.cy-3.5); ctx.lineTo(stats.cx,stats.cy+3.5);
+        ctx.stroke();
+
+        ctx.save();
+        ctx.strokeStyle='rgba(237, 237, 235, 0.58)';
+        ctx.lineWidth=1.05;
+        ctx.setLineDash([3,3]);
+        ctx.beginPath();
+        ctx.moveTo(stats.cx,stats.cy);
+        ctx.lineTo(pred.cx,pred.cy);
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.fillStyle='#ededeb';
+        ctx.beginPath();
+        ctx.arc(pred.cx,pred.cy,2.3,0,Math.PI*2);
+        ctx.fill();
+      }
+    }
+  }
   ctx.restore();
 }
 
@@ -60,18 +268,30 @@ class Player {
       <div class="tools"></div>
       <div class="screens"></div>
       <div class="controls">
-        ${labelButton('play','Play','play')}
-        ${labelButton('previous','Previous test frame','prev')}
-        ${labelButton('next','Next test frame','next')}
-        <input type="range" min="0" max="95" step="1" value="0" aria-label="Playback position">
-        <output class="frame"></output>
-        <button data-action="speed" title="Change playback speed" aria-label="Playback speed">1×</button>
-        ${labelButton('loop','Loop video','loop','aria-pressed="true"')}
-        ${labelButton('full','Full screen','full')}
+        <div class="transport-left">
+          ${labelButton('play','Play','play')}
+          ${labelButton('previous','Previous test frame','prev')}
+          ${labelButton('next','Next test frame','next')}
+        </div>
+        <div class="scrubber">
+          <div class="scrubber-rail" aria-hidden="true">
+            <div class="scrubber-fill"></div>
+            <div class="scrubber-marks"></div>
+            <div class="scrubber-needle"></div>
+          </div>
+          <input type="range" min="0" max="95" step="1" value="0" aria-label="Playback position">
+        </div>
+        <div class="transport-right">
+          <output class="frame"></output>
+          <button data-action="speed" title="Change playback speed" aria-label="Playback speed">1×</button>
+          ${labelButton('loop','Loop video','loop','aria-pressed="true"')}
+          ${labelButton('full','Full screen','full')}
+        </div>
       </div>
       <div class="below"></div>
       <div class="message" role="status" hidden></div>`;
     this.slider=$('input[type=range]',this.el);
+    this.marksEl=$('.scrubber-marks',this.el);
     this.slider.oninput=()=>{this.stop(true);this.jump(+this.slider.value);};
     this.el.addEventListener('click', e=>{
       const target=e.target.closest('[data-action]');
@@ -138,7 +358,7 @@ class Player {
     this.serial++;
     const screens=$('.screens',this.el);
     screens.className='screens '+(view.layout||'cols-'+this.panels.length);
-    screens.innerHTML=this.panels.map((p,i)=>`<figure class="${p.movie?'movie':'render'}">
+    screens.innerHTML=this.panels.map(p=>`<figure class="${p.movie?'movie':'render'}">
       <figcaption>${p.title}</figcaption>
       <div class="media">${p.movie?
         `<video muted playsinline preload="none" aria-label="${p.label}" poster="${assetPath(p.poster||'media/'+p.key+'/'+p.v+'-cover.webp')}"></video>`:
@@ -172,6 +392,8 @@ class Player {
     this.videos=$$('video',screens);
     this.master=this.videos[0];
     this.marks=view.steps||this.panels[0].marks;
+    this.marksEl.innerHTML=this.marks.map(m=>`<i style="left:${(m/95*100).toFixed(3)}%"></i>`).join('');
+    this.markNodes=$$('i',this.marksEl);
     $('[data-action=loop]',this.el).setAttribute('aria-pressed',this.loop);
     const outline=$('[data-action=outline]',this.el);
     if(outline) outline.setAttribute('aria-pressed',this.reference);
@@ -234,7 +456,7 @@ class Player {
       if(p.note)p.note.hidden=!p.outside.includes(i);
       if(p.overlay){
         p.overlay.getContext('2d').clearRect(0,0,640,480);
-        traceOutline(p.overlay,outline);
+        traceOutline(p.overlay,outline,true);
       }else{
         const cols=Math.min(4,p.marks.length);
         const width=p.image.naturalWidth/cols, height=width*.75;
@@ -245,6 +467,9 @@ class Player {
     this.slider.value=this.tick;
     rangeProgress(this.slider);
     const i=this.testFrame(this.marks);
+    if(this.markNodes){
+      this.markNodes.forEach((el,idx)=>el.classList.toggle('is-active',idx===i));
+    }
     const stamp=this.stamp?this.stamp(this.tick,i):
       'Frame '+String(clips[this.panels[0].key].times[i]).padStart(2,'0');
     $('.frame',this.el).textContent=stamp;

@@ -52,7 +52,7 @@ function leaderboard() {
     row.innerHTML=`
       <div class="row">
         <button class="model" aria-expanded="false" aria-controls="details-${index}" aria-label="${name} details">
-          <span class="rank"></span><span class="name"><img src="${assetPath('assets/brands/'+brand+'.svg')}" width="18" height="18" alt="">${name}<i class="chev"></i></span>
+          <span class="rank"></span><span class="name"><span class="brand-mark"><img src="${assetPath('assets/brands/'+brand+'.svg')}" width="15" height="15" alt=""></span>${name}<i class="chev"></i></span>
         </button>
         <div class="track" aria-hidden="true"><i></i><i></i><i></i><i></i><div class="stem"></div><div class="distance"></div><div class="open-dot"></div><div class="closed-dot"></div></div>
         <span class="seen"></span><strong class="moved"></strong><span class="gap"></span>
@@ -86,7 +86,8 @@ function leaderboard() {
       const display=[['Scored scenes',r.n],['Moved at 60°+',fixed(r.novel60)],['3D surface F-score',fixed(r.f5diag)],['Moved ≥ 0.60',Math.round(r.pass60*100)+'%']];
       if(all) display.push(['Median centre error',models[r.i].cm.toFixed(1)+' cm']);
       $('dl',row).innerHTML=display.map(([label,val])=>`<div><dt>${label}</dt><dd>${val}</dd></div>`).join('');
-      $('.rank',row).textContent=rank+1;
+      row.dataset.top = rank < 3 ? 'true' : 'false';
+      $('.rank',row).textContent=String(rank+1).padStart(2,'0');
       for (const [cl,key] of [['seen','seen'],['moved','novel'],['gap','gap']]) {
         $('.'+cl,row).textContent=fixed(r[key]);
       }
