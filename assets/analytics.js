@@ -5,7 +5,14 @@
   const board = window.boardData;
   if (!data || !board) return;
 
-  const NS = 'http://www.w3.org/2000/svg';
+  function inspect(id, action) {
+    const player = $('#' + id);
+    const selector = `.tools [data-action="${action}"]`;
+    $(selector, player).click();
+    $(selector, player).focus({preventScroll: true});
+    player.scrollIntoView({behavior: reduced.matches ? 'auto' : 'smooth',
+      block: player.offsetHeight > innerHeight - 84 ? 'start' : 'center'});
+  }
 
   /* =========================================================================
    * 1. RLE-Style Interactive Pareto Frontier Chart (#pareto-svg)
@@ -16,6 +23,8 @@
   const paretoNote = $('#pareto-note');
 
   if (paretoSvg) {
+    const compactPlot = matchMedia('(max-width: 760px)');
+    const measure = document.createElement('canvas').getContext('2d');
     let xMode = 'cost';   // 'cost' | 'tok' | 'wall'
     let yMode = 'novel';  // 'novel' | 'seen' | 'novel60'
     let showCI = true;
@@ -57,10 +66,10 @@
       novel60: { label: 'MOVED AT 60°+ (FAR VIEWPOINTS)', short: '60°+' },
     };
 
-    function solveLabels(pts, box, frontierSegs) {
+    function solveLabels(pts, box, frontierSegs, compact) {
       // Deterministic multi-anchor label placement avoiding node, label, and frontier-line overlaps
       const placed = [];
-      const nodeCircles = pts.map(p => ({ x: p.px, y: p.py, r: 16.5 }));
+      const nodeCircles = pts.map(p => ({ x: p.px, y: p.py, r: p.radius + 2 }));
       const order = [...pts].sort((a, b) => (b.pareto - a.pareto) || (b.y - a.y));
 
       const candidatesPareto = [
@@ -87,64 +96,66 @@
       ];
 
       function segHitsRect(x0, y0, x1, y1, s) {
-        // Sample 6 points along segment to penalize labels crossing the Pareto frontier curve
-        for (let k = 1; k <= 5; k++) {
-          const t = k / 6;
-          const sx = s.x1 + (s.x2 - s.x1) * t;
-          const sy = s.y1 + (s.y2 - s.y1) * t;
-          if (sx >= x0 - 2 && sx <= x1 + 2 && sy >= y0 - 2 && sy <= y1 + 2) return true;
-        }
-        return false;
+        // Frontier segments run left to right and never descend on screen.
+        const l = Math.max(x0 - 2, s.x1), r = Math.min(x1 + 2, s.x2);
+        if (l > r) return false;
+        const y = x => s.y1 + (s.y2 - s.y1) * (x - s.x1) / (s.x2 - s.x1);
+        return y(l) >= y0 - 2 && y(r) <= y1 + 2;
       }
 
+      // Dense subsets sometimes need a second row of labels or an inward
+      // leader near a plot edge. Never move a measured point to make room.
+      const fallback = [];
+      for (const dy of [-40, 38, -56, 54, -74, 72, -94, 92, -116, 114, -140, 138]) {
+        fallback.push([0, dy, 'middle'], [-10, dy, 'end'], [10, dy, 'start']);
+      }
+      for (const dx of [36, 56, 76]) {
+        for (const dy of [-34, -12, 14, 38]) fallback.push([-dx,dy,'end'], [dx,dy,'start']);
+      }
       const out = new Map();
       for (const p of order) {
-        const w = Math.max(p.titleText.length * 7.6, p.subText.length * 7.4) + 14;
-        const h = 28;
+        measure.font = `${p.pareto ? 600 : 500} ${compact ? 12 : 11.5}px PlusJakarta, sans-serif`;
+        const titleWidth = measure.measureText(p.titleText).width;
+        measure.font = `500 ${compact ? 11 : 10.5}px JetBrainsMono, monospace`;
+        const w = Math.max(titleWidth, measure.measureText(p.subText).width) + 8;
+        const h = 32;
         let best = null, bestPenalty = Infinity;
-        const cands = p.pareto ? candidatesPareto : candidatesDom;
+        const cands = [...(p.pareto ? candidatesPareto : candidatesDom), ...fallback];
 
         for (const [dx, dy, anchor] of cands) {
-          const lx = p.px + dx;
+          const distance = Math.hypot(dx,dy);
+          if (compact && distance > (p.pareto ? 100 : 50)) continue;
+          const lx = anchor === 'middle' ? Math.max(box.l + 2 + w/2, Math.min(box.r-w/2,p.px)) : p.px + dx;
           const ly = p.py + dy;
           const x0 = anchor === 'start' ? lx : anchor === 'end' ? lx - w : lx - w / 2;
           const x1 = x0 + w;
-          const y0 = ly - 11;
+          const y0 = ly - 13;
           const y1 = y0 + h;
 
-          let penalty = 0;
-          if (x0 < box.l + 4) penalty += (box.l + 4 - x0) * 14;
-          if (x1 > box.r - 4) penalty += (x1 - (box.r - 4)) * 14;
-          if (y0 < box.t + 18) penalty += (box.t + 18 - y0) * 14;
-          if (y1 > box.b - 4) penalty += (y1 - (box.b - 4)) * 14;
-
-          for (const c of nodeCircles) {
-            const nx = Math.max(x0 - 3, Math.min(c.x, x1 + 3));
-            const ny = Math.max(y0 - 2, Math.min(c.y, y1 + 2));
-            const d2 = (nx - c.x) ** 2 + (ny - c.y) ** 2;
-            if (d2 < c.r ** 2) penalty += 600 + (c.r - Math.sqrt(d2)) * 40;
+          if (x0 < box.l + 2 || x1 > box.r || y0 < box.t - 2 || y1 > box.b - 2) continue;
+          if (nodeCircles.some(c => Math.hypot(Math.max(x0-c.x, 0, c.x-x1),
+            Math.max(y0-c.y, 0, c.y-y1)) < c.r)) continue;
+          if (placed.some(r => x0 < r.x1+7 && x1+7 > r.x0 && y0 < r.y1+3 && y1+3 > r.y0)) continue;
+          if (frontierSegs.some(seg => segHitsRect(x0, y0, x1, y1, seg))) continue;
+          const tx = Math.max(x0, Math.min(x1, p.px)), ty = Math.max(y0, Math.min(y1, p.py));
+          const vx = tx-p.px, vy = ty-p.py;
+          let penalty = distance + (p.pareto && dy > 0 ? 8 : 0);
+          // A line through another model would attach the number to the wrong logo.
+          for (const q of pts) {
+            if (q === p) continue;
+            const u = ((q.px-p.px)*vx + (q.py-p.py)*vy)/(vx*vx+vy*vy);
+            if (u>0 && u<1 && Math.hypot(q.px-p.px-u*vx, q.py-p.py-u*vy)<q.radius+2) penalty+=150;
           }
-          for (const r of placed) {
-            const ox = Math.min(x1 + 14, r.x1) - Math.max(x0 - 14, r.x0);
-            const oy = Math.min(y1 + 5, r.y1) - Math.max(y0 - 5, r.y0);
-            if (ox > 0 && oy > 0) penalty += 1000 + ox * oy;
-          }
-          for (const seg of frontierSegs) {
-            if (segHitsRect(x0, y0, x1, y1, seg)) penalty += 380;
-          }
-          // Keep space clear on the left when another model sits closely to the left
-          if (anchor === 'end' && pts.some(q => q !== p && q.px < p.px && p.px - q.px < 125 && Math.abs(p.py - q.py) < 42)) {
-            penalty += 90;
-          }
-          penalty += Math.hypot(dx, dy) * 0.25;
 
           if (penalty < bestPenalty) {
             bestPenalty = penalty;
-            best = { lx, ly, anchor, x0, y0, x1, y1, leader: Math.hypot(dx, dy) > 22 };
+            best = { lx, ly, anchor, x0, y0, x1, y1, leader: distance > 22 };
           }
         }
-        placed.push(best);
-        out.set(p.i, best);
+        if (best) {
+          placed.push(best);
+          out.set(p.i, best);
+        }
       }
       return out;
     }
@@ -156,8 +167,13 @@
       paretoSub.textContent = `Mean ${ym.short} score against ${xMode === 'cost' ? 'API cost' : xMode === 'tok' ? 'token use' : 'wall-clock runtime'} per scene (${setLabel}).`;
       paretoNote.textContent = xm.note;
 
-      const W = 1060, H = 456;
-      const box = { l: 64, r: 1028, t: 38, b: 404 };
+      const compact = compactPlot.matches;
+      const W = compact ? 410 : 1060, H = 456;
+      const box = compact ? { l: 43, r: 390, t: 54, b: 411 } : { l: 64, r: 1028, t: 38, b: 404 };
+      paretoSvg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+      paretoTip.hidden = true;
+      ciBtn.disabled = yMode !== 'novel';
+      ciBtn.title = ciBtn.disabled ? 'Intervals are available for Moved scores only' : 'Show 95% confidence intervals';
       const pw = box.r - box.l, ph = box.b - box.t;
 
       // Gather valid points
@@ -203,6 +219,10 @@
         p.titleText = p.name;
         p.subText = `${fixed(p.y)} · ${xm.fmt(p.x)}`;
       });
+      raw.forEach(p => {
+        const nearest = Math.min(...raw.filter(q => q !== p).map(q => Math.hypot(q.px-p.px, q.py-p.py)));
+        p.radius = Math.max(compact ? 6 : 7.5, Math.min(nearest/2 - 1, compact ? 11 : p.pareto ? 14 : 12.5));
+      });
 
       const frontierSegs = [];
       let areaD = '', lineD = '';
@@ -218,7 +238,7 @@
         areaD = `${lineD} L ${box.r},${box.b} L ${box.l},${box.b} Z`;
       }
 
-      const labels = solveLabels(raw, box, frontierSegs);
+      const labels = solveLabels(raw, box, frontierSegs, compact);
 
       const yTicks = [0, 0.2, 0.4, 0.6, 0.8, 1.0];
       const activeXTicks = xm.ticks.filter(t => Math.log10(t) >= minLog - 0.02 && Math.log10(t) <= maxLog + 0.02);
@@ -245,8 +265,8 @@
         </g>
         <!-- Axis titles & RLE direction callout -->
         <text x="${box.l}" y="18" class="axis-cap">${ym.label}</text>
-        <text x="${box.l + 10}" y="${box.t + 20}" class="better-cap">${xm.better}</text>
-        <text x="${box.r}" y="${H - 8}" text-anchor="end" class="axis-cap">${xm.label}</text>
+        <text x="${compact ? box.l : box.r}" y="${compact ? 37 : 18}" text-anchor="${compact ? 'start' : 'end'}" class="better-cap">${xm.better}</text>
+        <text x="${box.r}" y="${H - 8}" text-anchor="end" class="axis-cap">${compact ? {cost:'API COST · USD PER SCENE', tok:'TOKENS PER SCENE', wall:'MINUTES PER SCENE'}[xMode]+' · LOG SCALE' : xm.label}</text>
 
         <!-- Pareto shaded region & frontier curve -->
         ${areaD ? `<path d="${areaD}" fill="url(#pareto-fill)"/>` : ''}
@@ -274,8 +294,9 @@
           ${raw.map(p => {
             const lb = labels.get(p.i);
             if (!lb || !lb.leader) return '';
-            const tx = lb.anchor === 'start' ? lb.lx - 3 : lb.anchor === 'end' ? lb.lx + 3 : lb.lx;
-            return `<line x1="${p.px.toFixed(1)}" y1="${p.py.toFixed(1)}" x2="${tx.toFixed(1)}" y2="${(lb.ly - 2).toFixed(1)}" stroke="#b8b5ac" stroke-width="0.9"/>`;
+            const tx = Math.max(lb.x0, Math.min(lb.x1, p.px));
+            const ty = Math.max(lb.y0, Math.min(lb.y1, p.py));
+            return `<line x1="${p.px.toFixed(1)}" y1="${p.py.toFixed(1)}" x2="${tx.toFixed(1)}" y2="${ty.toFixed(1)}" stroke="#b8b5ac" stroke-width="0.9"/>`;
           }).join('')}
         </g>
 
@@ -285,8 +306,8 @@
             const ring = p.pareto ? '#254f8e' : '#b2b0a7';
             const sw = p.pareto ? 2.1 : 1.4;
             const dash = p.open ? 'stroke-dasharray="3 2"' : '';
-            const rNode = p.pareto ? 14 : 12.5;
-            const iconSz = p.pareto ? 15 : 13.5;
+            const rNode = p.radius;
+            const iconSz = rNode * 1.08;
             return `<g class="p-node ${p.pareto ? 'is-pareto' : 'is-dom'}" data-idx="${p.i}" tabindex="0"
                        role="button" aria-label="${p.name}: ${ym.short} ${fixed(p.y)}, ${xm.fmt(p.x)}. Watch reconstruction"
                        transform="translate(${p.px.toFixed(1)},${p.py.toFixed(1)})">
@@ -309,7 +330,7 @@
         </g>`;
 
       const cross = $('#p-cross', paretoSvg), cxLine = $('#p-cx', paretoSvg), cyLine = $('#p-cy', paretoSvg);
-      const showPointTip = (p, evt) => {
+      const showPointTip = p => {
         cross.removeAttribute('hidden');
         cxLine.setAttribute('x1', p.px); cxLine.setAttribute('x2', p.px);
         cyLine.setAttribute('y1', p.py); cyLine.setAttribute('y2', p.py);
@@ -332,21 +353,25 @@
         const wrapRect = paretoSvg.parentElement.getBoundingClientRect();
         const relX = (p.px / W) * wrapRect.width;
         const relY = (p.py / H) * wrapRect.height;
-        paretoTip.style.left = Math.min(wrapRect.width - 260, Math.max(12, relX + 18)) + 'px';
-        paretoTip.style.top = Math.max(10, relY - 36) + 'px';
+        const w = paretoTip.offsetWidth, h = paretoTip.offsetHeight;
+        const x = relX + 18 + w < wrapRect.width ? relX + 18 : relX - w - 18;
+        paretoTip.style.left = Math.max(0, Math.min(wrapRect.width-w, x)) + 'px';
+        paretoTip.style.top = Math.max(0, Math.min(wrapRect.height-h, relY-36)) + 'px';
       };
 
       $$('.p-node', paretoSvg).forEach(el => {
         const p = raw.find(item => item.i === Number(el.dataset.idx));
-        el.onpointerenter = e => showPointTip(p, e);
-        el.onfocus = e => showPointTip(p, e);
+        el.onpointerenter = el.onfocus = () => showPointTip(p);
         el.onpointerleave = () => { cross.setAttribute('hidden', ''); paretoTip.hidden = true; };
         el.onblur = () => { cross.setAttribute('hidden', ''); paretoTip.hidden = true; };
         const activate = () => {
+          el.onblur();
           document.dispatchEvent(new CustomEvent('show-model', { detail: p.i }));
           $('#camera')?.scrollIntoView({ behavior: reduced.matches ? 'auto' : 'smooth' });
         };
         el.onclick = activate;
+        const label = $(`.p-label[data-idx="${p.i}"]`, paretoSvg);
+        if (label) label.onclick = activate;
         el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate(); } };
       });
     }
@@ -377,7 +402,9 @@
       currentSubset = e.detail;
       drawPareto();
     });
+    compactPlot.addEventListener('change', drawPareto);
     drawPareto();
+    document.fonts.ready.then(drawPareto);
   }
 
   /* =========================================================================
@@ -386,10 +413,8 @@
   const collapseHost = $('#collapse-chart');
   if (collapseHost && data.families) {
     let cmMode = 'rate';
-    const sourceToTab = {
-      RX_HO3: 1, R1: 2, RX_ARC: 3, RX_BHV: 4, RX_DEX: 5,
-      LH: 6, RX_BOP: 7, RW_UCO: 8, R2: 8, DX6: 9, DX5: 9, DX3: 9, DX2: 12,
-    };
+    const settings = {LH: 'clutter', DX2: 'hover'};
+    const description = $('#collapse-description'), rateDescription = description.textContent;
 
     function renderCollapse() {
       const items = data.families.filter(f => f.code !== 'all');
@@ -397,42 +422,32 @@
         cmMode === 'rate' ? (b.rate - a.rate || b.gap - a.gap) : (b.gap - a.gap)
       );
 
-      if (cmMode === 'rate') {
-        collapseHost.innerHTML = sorted.map(f => {
-          const pct = (f.rate * 100).toFixed(1);
-          const severe = f.rate >= 0.25;
-          return `<button type="button" class="c-row" data-tab="${sourceToTab[f.code] || 0}"
-              title="Open ${f.name} scenes in gallery">
-            <span class="c-src"><b>${f.name}</b><i>${f.clips} clips</i></span>
-            <span class="c-bar-wrap">
-              <span class="c-bar ${severe ? 'is-severe' : ''}" style="width:${Math.max(f.rate * 100 * 1.65, f.fail ? 1.8 : 0).toFixed(1)}%"></span>
-            </span>
-            <span class="c-frac">${f.fail} / ${f.good}</span>
-            <strong class="c-pct ${severe ? 'is-severe' : ''}">${pct}%</strong>
-          </button>`;
-        }).join('');
-      } else {
-        collapseHost.innerHTML = sorted.map(f => {
-          const left = (f.moved * 100).toFixed(1);
-          const right = (f.input * 100).toFixed(1);
-          const w = Math.max(0, (f.input - f.moved) * 100).toFixed(1);
-          return `<button type="button" class="c-row" data-tab="${sourceToTab[f.code] || 0}"
-              title="Open ${f.name} scenes in gallery">
-            <span class="c-src"><b>${f.name}</b><i>${f.clips} clips</i></span>
+      const rate = cmMode === 'rate';
+      description.textContent = rate ? rateDescription :
+        'Mean scores across all runs by source. Open circles show Input, solid circles show Moved. Select a source to inspect it.';
+      collapseHost.innerHTML = sorted.map(f => {
+        const severe = rate && f.rate >= 0.25 ? 'is-severe' : '';
+        const target = settings[f.code] ? 'physics' : 'collection';
+        const pct = (f.rate * 100).toFixed(1) + '%';
+        return `<button type="button" class="c-row" data-source="${f.code}" aria-controls="${target}"
+            title="Inspect ${f.name} ${target === 'physics' ? 'in the experiment' : 'in the gallery'}">
+          <span class="c-src"><b>${f.name}</b><i>${f.clips} clips</i></span>
+          ${rate ? `<span class="c-bar-wrap"><span class="c-bar ${severe}" style="width:${pct}"></span></span>` : `
             <span class="c-bar-wrap is-dumbbell">
-              <i class="c-drop-line" style="left:${left}%;width:${w}%"></i>
-              <i class="c-dot-moved" style="left:${left}%"></i>
-              <i class="c-dot-input" style="left:${right}%"></i>
-            </span>
-            <span class="c-frac">${fixed(f.input)} → ${fixed(f.moved)}</span>
-            <strong class="c-pct">−${fixed(f.gap)}</strong>
-          </button>`;
-        }).join('');
-      }
-
-      $$('.c-row', collapseHost).forEach(btn => {
+              <i class="c-drop-line" style="left:${100*f.moved}%;width:${100*(f.input-f.moved)}%"></i>
+              <i class="c-dot-moved" style="left:${100*f.moved}%"></i>
+              <i class="c-dot-input" style="left:${100*f.input}%"></i>
+            </span>`}
+          <span class="c-frac">${rate ? `${f.fail} / ${f.good}` : `${fixed(f.input)} → ${fixed(f.moved)}`}</span>
+          <strong class="c-pct ${severe}">${rate ? pct : '−'+fixed(f.gap)}</strong>
+        </button>`;
+      }).join('');
+      $$('.c-row', collapseHost).forEach((btn, i) => {
+        const f = sorted[i];
         btn.onclick = () => {
-          if (window.openGalleryClip) window.openGalleryClip(null, Number(btn.dataset.tab));
+          if (settings[f.code]) return inspect('physics', settings[f.code]);
+          // Several collections contain more than one source.
+          window.openGalleryClip(Object.keys(galleryData.clips).find(key => galleryData.clips[key].source === f.name));
         };
       });
     }
@@ -456,14 +471,16 @@
 
   if (stereoSvg && data.stereo) {
     const clips60 = data.stereo.clips;
-    const W = 460, H = 360;
-    const box = { l: 52, r: 432, t: 28, b: 312 };
-    const sz = box.r - box.l; // 380? Make square plot area: 284x284 centered cleanly
+    const player = $('#boxes'), links = $('#box-links');
+    const boxId = c => c.hl.includes('Box 1') ? 'lifted' : 'supported';
+    const examples = clips60.filter(c => c.hl);
+    const H = 360;
     const side = 284;
     const ox = 62, oy = 28;
     const xOf = v => ox + v * side;
     const yOf = v => oy + (1 - v) * side;
     const ticks = [0, 0.25, 0.5, 0.75, 1.0];
+    let baseline = 'c16';
 
     stereoSvg.innerHTML = `
       <rect x="${ox}" y="${oy}" width="${side}" height="${side}" fill="#f6f5f0" stroke="#d5d3ca"/>
@@ -478,9 +495,9 @@
       }).join('')}
       <!-- Diagonal parity line y = x -->
       <line x1="${ox}" y1="${oy+side}" x2="${ox+side}" y2="${oy}" stroke="#7c828d" stroke-width="1.1" stroke-dasharray="4 3"/>
-      <text x="${ox}" y="${oy - 9}" class="better-cap">↖ ABOVE DIAGONAL: 56 OF 60 CLIPS IMPROVE</text>
-      <text x="${ox + side / 2}" y="${H - 8}" text-anchor="middle" class="axis-cap">1 CAMERA · 16 FRAMES (MOVED)</text>
-      <text x="16" y="${oy + side / 2}" text-anchor="middle" transform="rotate(-90 16 ${oy + side / 2})" class="axis-cap">2 CAMERAS · 8 + 8 FRAMES</text>
+      <text x="${ox}" y="${oy - 9}" class="better-cap"></text>
+      <text x="${ox + side / 2}" y="${H - 8}" text-anchor="middle" class="axis-cap" id="stereo-x"></text>
+      <text x="16" y="${oy + side / 2}" text-anchor="middle" transform="rotate(-90 16 ${oy + side / 2})" class="axis-cap" id="stereo-y">2 CAMERAS · 8 + 8 FRAMES</text>
 
       <!-- Legend -->
       <g transform="translate(${ox + side + 16}, ${oy + 12})">
@@ -494,70 +511,109 @@
 
       <!-- 60 paired clips -->
       <g class="s-points">
-        ${clips60.map((c, idx) => {
-          const x = xOf(c.c16).toFixed(1), y = yOf(c.v2).toFixed(1);
-          const hlRing = c.hl ? `<circle cx="${x}" cy="${y}" r="8" fill="none" stroke="#c14c32" stroke-width="1.5"/>` : '';
+        ${[...clips60.keys()].sort((i,j) => !!clips60[i].hl - !!clips60[j].hl).map(idx => {
+          const c = clips60[idx];
           const shape = c.group === 'DexYCB'
-            ? `<circle cx="${x}" cy="${y}" r="4.1" fill="#ffffff" stroke="#254f8e" stroke-width="1.5"/>`
-            : `<polygon points="${x},${+y-4.6} ${+x+4.6},${y} ${x},${+y+4.6} ${+x-4.6},${y}" fill="#373b42" stroke="#ffffff" stroke-width="0.6"/>`;
-          return `<g class="s-pt ${c.hl ? 'is-hl' : ''}" data-sidx="${idx}" tabindex="0" role="button"
-                     aria-label="${c.label}: 1x16 ${fixed(c.c16)} to 2x8 ${fixed(c.v2)}">${hlRing}${shape}</g>`;
+            ? '<circle r="4.1" fill="#ffffff" stroke="#254f8e" stroke-width="1.5"/>'
+            : '<polygon points="0,-4.6 4.6,0 0,4.6 -4.6,0" fill="#373b42" stroke="#ffffff" stroke-width="0.6"/>';
+          return `<g class="s-pt ${c.hl ? 'is-hl' : ''}" data-sidx="${idx}" tabindex="${c.hl || !idx ? 0 : -1}"
+            role="${c.hl ? 'button' : 'img'}">${c.hl ? '<circle class="s-ring" r="9"/>' : ''}${shape}</g>`;
         }).join('')}
       </g>`;
 
-    $$('.s-pt', stereoSvg).forEach(el => {
+    const points = $$('.s-pt', stereoSvg);
+    points.forEach((el, index) => {
       const c = clips60[Number(el.dataset.sidx)];
       const show = () => {
-        const sign = c.gain >= 0 ? '+' : '−';
+        const gain = c.v2 - c[baseline];
         stereoTip.innerHTML = `
           <div class="tip-title"><strong>${c.label}</strong>${c.hl ? `<em>${c.hl}</em>` : ''}</div>
           <div class="tip-rows">
             <div><span>Camera separation</span><b>${c.angle}°</b></div>
-            <div><span>1 cam (16 frames)</span><b>${fixed(c.c16)}</b></div>
-            <div><span>2 cams (8 + 8)</span><b>${fixed(c.v2)} (${sign}${Math.abs(c.gain).toFixed(2)})</b></div>
+            <div><span>1 cam (${baseline.slice(1)} frames)</span><b>${fixed(c[baseline])}</b></div>
+            <div><span>2 cams (8 + 8)</span><b>${fixed(c.v2)} (${gain >= 0 ? '+' : '−'}${fixed(Math.abs(gain))})</b></div>
           </div>`;
         stereoTip.hidden = false;
-        const rect = stereoSvg.parentElement.getBoundingClientRect();
-        const px = (xOf(c.c16) / W) * rect.width;
-        const py = (yOf(c.v2) / H) * rect.height;
-        stereoTip.style.left = Math.min(rect.width - 220, Math.max(8, px + 12)) + 'px';
-        stereoTip.style.top = Math.max(8, py - 24) + 'px';
+        const rect = stereoSvg.getBoundingClientRect(), r = el.getBoundingClientRect();
+        const px = r.left - rect.left, py = r.bottom - rect.top;
+        const w = stereoTip.offsetWidth, h = stereoTip.offsetHeight;
+        stereoTip.style.left = Math.max(0, Math.min(rect.width - w, px > w + 12 ? px - w - 12 : px + 12)) + 'px';
+        stereoTip.style.top = (py + h < rect.height ? py + 6 : py - h - r.height - 6) + 'px';
       };
       el.onpointerenter = show;
       el.onfocus = show;
       el.onpointerleave = () => { stereoTip.hidden = true; };
       el.onblur = () => { stereoTip.hidden = true; };
-      if (c.hl) {
-        el.onclick = () => {
-          const targetAction = c.hl.includes('Box 1') ? 'lifted' : 'supported';
-          $(`#boxes [data-action="${targetAction}"]`)?.click();
-          $(`#boxes [data-action="V2"]`)?.click();
-          $('#boxes')?.scrollIntoView({ behavior: reduced.matches ? 'auto' : 'smooth', block: 'center' });
-        };
-      }
+      if (c.hl) el.onclick = () => inspect('boxes', boxId(c));
+      el.onkeydown = e => {
+        if (e.key.startsWith('Arrow')) {
+          e.preventDefault();
+          const d = ['ArrowLeft', 'ArrowUp'].includes(e.key) ? -1 : 1;
+          points[(index + d + points.length) % points.length].focus();
+        } else if (c.hl && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault();
+          inspect('boxes', boxId(c));
+        }
+      };
     });
 
-    if (rayBars && data.stereo.ray_cm) {
-      const maxCm = 30;
-      rayBars.innerHTML = `
-        <div class="ray-head">
-          <h5>Median error along camera A’s viewing ray (cm, lower is better)</h5>
-          <div class="ray-legend">
-            <span><i class="rb-c16"></i>1×16 frames</span>
-            <span><i class="rb-c8"></i>1×8 frames</span>
-            <span><i class="rb-v2"></i>2×8 stereo</span>
-          </div>
+    links.innerHTML = examples.map(c => `<button data-box="${boxId(c)}" aria-controls="boxes">
+      ${boxId(c) === 'lifted' ? 'In midair' : 'On support'} <span></span> ↗</button>`).join('');
+    $$('button', links).forEach(el => el.onclick = () => inspect('boxes', el.dataset.box));
+    const allocations = {c16: '1×16', c8: '1×8', v2: '2×8'};
+    rayBars.innerHTML = `
+      <div class="ray-head">
+        <h4>Mean error along camera A’s viewing ray</h4>
+        <div class="ray-legend" role="group" aria-label="Apply a frame allocation to the plot and box experiment">
+          ${Object.entries(allocations).map(([key,title]) =>
+            `<button data-allocation="${key}" aria-controls="boxes stereo-svg"><i class="rb-${key}"></i>${title}</button>`).join('')}
         </div>
-        ${data.stereo.ray_cm.map(m => `
-          <div class="ray-group">
-            <div class="ray-model">${m.name}</div>
-            <div class="ray-tracks">
-              <div class="ray-row"><span>A × 16</span><i><b class="rb-c16" style="width:${(m.c16/maxCm*100).toFixed(1)}%"></b></i><em>${m.c16.toFixed(2)} cm</em></div>
-              <div class="ray-row"><span>A × 8</span><i><b class="rb-c8" style="width:${(m.c8/maxCm*100).toFixed(1)}%"></b></i><em>${m.c8.toFixed(2)} cm</em></div>
-              <div class="ray-row is-v2"><span>A×8 + B×8</span><i><b class="rb-v2" style="width:${(m.v2/maxCm*100).toFixed(1)}%"></b></i><em>${m.v2.toFixed(2)} cm</em></div>
-            </div>
-          </div>`).join('')}
-        <p class="ray-foot">Halving frames on one camera (1×8) leaves depth drift unchanged or worse; trading those 8 frames for a second viewpoint cuts ray-depth error by 68%–80%.</p>`;
+      </div>
+      ${data.stereo.ray_cm.map(m => `
+        <div class="ray-group">
+          <div class="ray-model">${m.name}</div>
+          <div class="ray-tracks">
+            ${Object.entries(allocations).map(([key,title]) => `
+              <div class="ray-row" data-allocation="${key}"><span>${title}</span>
+                <i><b class="rb-${key}" style="width:${100*m[key]/30}%"></b></i><em>${fixed(m[key])} cm</em></div>`).join('')}
+          </div>
+        </div>`).join('')}
+      <p class="ray-foot">Across 60 clips, switching from 1×16 to 2×8 reduces the mean depth error by 68–80%, depending on the model. Lower is better.</p>`;
+    $$('.ray-legend button', rayBars).forEach(btn => {
+      btn.onclick = () => $(`[data-action="${btn.dataset.allocation.toUpperCase()}"]`, player).click();
+    });
+
+    function syncBoxes() {
+      const [example, allocation] = $$('.options [aria-pressed=true]', player).map(b => b.dataset.action);
+      const key = allocation.toLowerCase();
+      // Keep the two-camera scores on Y. The single-camera control has
+      // either eight or sixteen frames; only the latter matches its budget.
+      baseline = key === 'c8' ? 'c8' : 'c16';
+      const wins = clips60.filter(c => c.v2 > c[baseline]).length;
+      const xLabel = `1 CAMERA · ${baseline.slice(1)} FRAMES (MOVED)`;
+      $('.better-cap', stereoSvg).textContent = `↖ ABOVE DIAGONAL: ${wins} OF 60 CLIPS IMPROVE`;
+      $('#stereo-x').textContent = xLabel;
+      $('#stereo-x').classList.toggle('active-axis', key !== 'v2');
+      $('#stereo-y').classList.toggle('active-axis', key === 'v2');
+      stereoSvg.setAttribute('aria-label', `Moved scores, ${xLabel} versus 2 cameras, 8 frames each. ${wins} of 60 improve.`);
+      stereoTip.hidden = true;
+      points.forEach(el => {
+        const c = clips60[Number(el.dataset.sidx)];
+        el.setAttribute('transform', `translate(${xOf(c[baseline])} ${yOf(c.v2)})`);
+        el.setAttribute('aria-label', `${c.hl || c.label}: ${allocations[baseline]} ${fixed(c[baseline])} to 2×8 ${fixed(c.v2)}`);
+        if (c.hl) el.setAttribute('aria-pressed', boxId(c) === example);
+      });
+      $$('button', links).forEach((btn,i) => {
+        btn.setAttribute('aria-pressed', btn.dataset.box === example);
+        $('span', btn).textContent = `${allocations[key]} · ${fixed(examples[i][key])}`;
+      });
+      $$('[data-allocation]', rayBars).forEach(row => {
+        const active = key === row.dataset.allocation;
+        if (row.matches('button')) row.setAttribute('aria-pressed', active);
+        else row.classList.toggle('is-active', active);
+      });
     }
+    player.addEventListener('box-change', syncBoxes);
+    syncBoxes();
   }
 })();

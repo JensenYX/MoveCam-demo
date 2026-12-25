@@ -123,7 +123,7 @@ def anonymous(rgb,key,time):
     patch[:]=weight*blur+(1-weight)*patch
     return rgb
 
-def behave_frames(c,spec):
+def behave_frames(c,spec,*,native=False):
     # The release keeps the original colour frame numbers for the sparse input.
     # Read intervening samples from the same camera without synthesising motion.
     import tarfile, tempfile, shutil, zipfile
@@ -152,13 +152,13 @@ def behave_frames(c,spec):
                     pos+=1
                 ok,rgb=cap.retrieve()
                 assert ok
-                img=cv2.remap(rgb,*maps,cv2.INTER_LINEAR,borderMode=cv2.BORDER_REPLICATE)
-                img=cv2.resize(img,(1024,768),interpolation=cv2.INTER_AREA)[:,:,::-1]
+                full=cv2.remap(rgb,*maps,cv2.INTER_LINEAR,borderMode=cv2.BORDER_REPLICATE)[:,:,::-1]
+                img=cv2.resize(full,(1024,768),interpolation=cv2.INTER_AREA)
                 if i%6==0:
                     original=c.picture(c.view('input',1),i//6+1)
                     diff=np.abs(img.astype('int16')-original).mean()
                     assert diff<6,(c.scene,t,diff)
-                yield i/6,img
+                yield i/6,full if native else img
         finally:cap.release()
 
 def footage(c):

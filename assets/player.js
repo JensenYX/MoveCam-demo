@@ -257,11 +257,14 @@ class Player {
   constructor(id,config){
     this.el=document.getElementById(id);
     this.config=config;
-    this.userPaused=false;
+    // Some chapters open on a measured pose. Changing the layout never
+    // changes the movie clock or releases a deliberately held frame.
+    this.userPaused=config.at!=null;
+    this.comparing=false;
     this.playing=false;
     this.loop=true;
     this.rate=1;
-    this.tick=0;
+    this.tick=config.at??0;
     this.reference=true;
     this.serial=0;
     this.el.innerHTML=`
@@ -296,6 +299,7 @@ class Player {
     this.el.addEventListener('click', e=>{
       const target=e.target.closest('[data-action]');
       if(!target) {
+        if(e.target.closest('input,select,label'))return;
         const media=e.target.closest('.media');
         if(media){
           if(media.dataset.open)this.config.action(media.dataset.open,this);
@@ -317,6 +321,9 @@ class Player {
           this.videos?.forEach(v=>v.loop=this.loop);
           this.config.loopChanged?.(this.loop);break;
         case 'full': this.fullscreen();break;
+        case 'compare':
+          this.comparing=!this.comparing;
+          this.refresh();break;
         case 'outline':
           this.reference=!this.reference;
           target.setAttribute('aria-pressed',this.reference);
@@ -337,7 +344,7 @@ class Player {
   }
   refresh(){
     const focus=this.el.contains(document.activeElement)?document.activeElement.dataset.action:null;
-    const view=this.config.view();
+    const view=this.config.view(this);
     // Keep decoded recordings at their current time across camera and model changes.
     const reusable=new Map();
     if(this.loaded)for(const p of this.panels){
@@ -346,7 +353,8 @@ class Player {
     this.stamp=view.stamp;
     this.panels=view.panels;
     this.held=view.held??this.panels.some(p=>p.movie&&p.held);
-    $('.tools',this.el).innerHTML=view.tools;
+    const compare=view.compare?`<button class="compare" data-action="compare" aria-pressed="${this.comparing}">${this.comparing?(view.focus||'Focus view'):view.compare}</button>`:'';
+    $('.tools',this.el).innerHTML=view.tools+compare;
     $('.below',this.el).innerHTML=view.below||'';
     $('.message',this.el).hidden=true;
     if(this.playing && reduced.matches)this.wantsPlay=true;
@@ -391,6 +399,7 @@ class Player {
     });
     this.videos=$$('video',screens);
     this.master=this.videos[0];
+    view.mounted?.(this,screens);
     this.marks=view.steps||this.panels[0].marks;
     this.marksEl.innerHTML=this.marks.map(m=>`<i style="left:${(m/95*100).toFixed(3)}%"></i>`).join('');
     this.markNodes=$$('i',this.marksEl);

@@ -20,6 +20,7 @@ const icon = id => `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden=
 
 function navigation() {
   const menu = $('.menu'), links = $$('#nav a');
+  const bar = $('.bar'), cover = $('#cover');
   const sections = links.map(link => $(link.getAttribute('href')));
   function open(value) { menu.setAttribute('aria-expanded', value); }
   menu.onclick = () => open(menu.getAttribute('aria-expanded') !== 'true');
@@ -30,15 +31,21 @@ function navigation() {
     }
   });
   function track() {
-    let current=0;
+    const onCover=cover.getBoundingClientRect().top>-bar.offsetHeight;
+    bar.classList.toggle('on-cover',onCover);
+    let current=-1;
     sections.forEach((s,i) => { if (s && s.getBoundingClientRect().top <= 130) current=i; });
     if (innerHeight+scrollY>=document.documentElement.scrollHeight-3) current=links.length-1;
-    if (!links[current].hasAttribute('aria-current')) {
-      links.forEach(l => l.removeAttribute('aria-current'));
-      links[current].setAttribute('aria-current','location');
+    if (onCover) current=-1;
+    const previous=$('#nav [aria-current]');
+    if (previous!==links[current]) {
+      previous?.removeAttribute('aria-current');
+      links[current]?.setAttribute('aria-current','location');
     }
   }
-  addEventListener('scroll',track,{passive:true}); track();
+  addEventListener('scroll',track,{passive:true});
+  addEventListener('resize',track);
+  track();
 }
 
 function leaderboard() {

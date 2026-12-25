@@ -4,16 +4,9 @@
   const host = $('#task-wall');
   if (!host || !window.galleryData || !window.analyticsData) return;
 
-  const { clips: gClips, groups: gGroups } = window.galleryData;
+  const { clips: gClips } = window.galleryData;
   const wallExtra = window.analyticsData.wallExtra || [];
-  const groupNames = Object.keys(gGroups);
-
-  // Map source label to a representative gallery tab index (1-based because 0 is Highlights)
-  const sourceFallbackTab = {
-    'HO-3D': 1, 'Panoptic': 2, 'ARCTIC': 10, 'BEHAVE': 4,
-    'DexYCB': 5, 'Clutter': 6, 'BOP': 7, 'uCO3D': 11, 'CO3D': 11,
-    'Spin': 9, 'Orbit': 9, 'Thickness': 9, 'Hover': 12,
-  };
+  const preview = $('#clip-preview'), movie = $('video', preview);
 
   const domainOfSource = src => {
     if (['DexYCB', 'ARCTIC', 'HO-3D'].includes(src)) return 'manip';
@@ -41,7 +34,6 @@
     allItems.push({
       key: w.key,
       gallery: false,
-      fallbackTab: sourceFallbackTab[w.source] || 0,
       name: w.name,
       source: w.source,
       domain: domainOfSource(w.source),
@@ -57,32 +49,24 @@
   const activeVideos = new Set();
   const MAX_LIVE_VIDEOS = 12;
 
+  function detach(v) {
+    activeVideos.delete(v);
+    v.pause();
+    v.removeAttribute('src');
+    v.load();
+    v.parentElement?.classList.remove('is-playing');
+    v.remove();
+  }
   function stopAllWallVideos() {
-    for (const v of activeVideos) {
-      v.pause();
-      v.removeAttribute('src');
-      v.load();
-      v.parentElement?.classList.remove('is-playing');
-      v.remove();
-    }
-    activeVideos.clear();
+    activeVideos.forEach(detach);
   }
 
   async function attachVideo(tile, force = false) {
     if (tile.querySelector('video')) return;
-    if (!force && (reduced.matches || !wallVisible)) return;
-    if (!force && activeVideos.size >= MAX_LIVE_VIDEOS) {
-      const oldest = activeVideos.values().next().value;
-      if (oldest && !oldest.parentElement?.matches(':hover')) {
-        oldest.pause();
-        oldest.removeAttribute('src');
-        oldest.load();
-        oldest.parentElement?.classList.remove('is-playing');
-        oldest.remove();
-        activeVideos.delete(oldest);
-      } else if (!force) {
-        return;
-      }
+    if (reduced.matches || !wallVisible || document.hidden || preview.open) return;
+    if (activeVideos.size >= MAX_LIVE_VIDEOS) {
+      if (!force) return;
+      detach(activeVideos.values().next().value);
     }
     const mp4 = tile.dataset.mp4;
     if (!mp4) return;
@@ -99,19 +83,19 @@
       if (!v.isConnected) return;
       v.src = src;
       await v.play();
-      tile.classList.add('is-playing');
+      if (v.isConnected) tile.classList.add('is-playing');
     } catch {
       activeVideos.delete(v);
       v.remove();
     }
   }
 
-  function tileHTML(item) {
+  function tileHTML(item,duplicate) {
     const drop = item.seen - item.moved;
     const movedCls = drop >= 0.22 ? 'is-drop' : '';
     return `<button type="button" class="wall-tile" data-key="${item.key}" data-gallery="${item.gallery ? '1' : '0'}"
-        data-tab="${item.fallbackTab ?? ''}" data-mp4="${item.mp4}"
-        aria-label="${item.name} (${item.source}): Input ${fixed(item.seen)}, Moved ${fixed(item.moved)}. Open 3D comparison">
+        data-mp4="${item.mp4}" ${duplicate?'aria-hidden="true" tabindex="-1"':''}
+        aria-label="${item.name} (${item.source}): Input ${fixed(item.seen)}, Moved ${fixed(item.moved)}. ${item.gallery?'Open 3D comparison':'Preview recording'}">
       <img loading="lazy" decoding="async" src="${assetPath(item.poster)}" alt="">
       <span class="wall-meta" aria-hidden="true">
         <span class="wall-title"><b>${item.name}</b><i>${item.source}</i></span>
@@ -144,20 +128,21 @@
       const dir = idx % 2 === 1 ? 'reverse' : 'normal';
       const dur = Math.round(minItems.length * 3.7);
       return `<div class="wall-row" style="--marquee-dur:${dur}s;--marquee-dir:${dir}">
-        <div class="wall-track">${doubled.map(tileHTML).join('')}</div>
+        <div class="wall-track">${doubled.map((item,i)=>tileHTML(item,i>=items.length)).join('')}</div>
       </div>`;
     }).join('');
     if (wallVisible && !reduced.matches) seedVisibleVideos();
   }
 
   function seedVisibleVideos() {
-    if (!wallVisible || reduced.matches) return;
+    if (!wallVisible || reduced.matches || document.hidden || preview.open) return;
     const tiles = $$('.wall-tile', host);
-    const w = window.innerWidth;
+    const {left,right} = host.getBoundingClientRect();
     const visible = tiles.filter(t => {
       const r = t.getBoundingClientRect();
-      return r.right > 40 && r.left < w - 40;
+      return r.right > left+20 && r.left < right-20;
     });
+    for(const v of activeVideos) if(!visible.includes(v.parentElement)) detach(v);
     // Stagger a balanced subset across all rows for lively, smooth motion
     const step = Math.max(1, Math.floor(visible.length / 10));
     for (let i = 0; i < visible.length && activeVideos.size < 10; i += step) {
@@ -170,15 +155,35 @@
     if (tile) attachVideo(tile, true);
   }, true);
 
-  host.addEventListener('click', e => {
+  host.addEventListener('click', async e => {
     const tile = e.target.closest('.wall-tile');
-    if (!tile || !window.openGalleryClip) return;
+    if (!tile) return;
     if (tile.dataset.gallery === '1') {
       window.openGalleryClip(tile.dataset.key);
     } else {
-      window.openGalleryClip(null, Number(tile.dataset.tab || 0));
+      const item = allItems.find(row=>row.key===tile.dataset.key);
+      $('#preview-title').textContent = `${item.name} · ${item.source}`;
+      $('p',preview).textContent = `Astra 6.3 · Input ${fixed(item.seen)} · Moved ${fixed(item.moved)}`;
+      movie.poster = assetPath(item.poster);
+      movie.setAttribute('aria-label',item.name);
+      preview.dataset.key=item.key;
+      preview.showModal();
+      stopAllWallVideos();
+      const src=await Promise.resolve(filmSource(item.mp4)).catch(()=>null);
+      if (!preview.open || preview.dataset.key!==item.key) return;
+      if (!src) { $('p',preview).textContent='Recording unavailable.'; return; }
+      movie.src=src;
+      movie.play().catch(()=>{}); // Native controls remain available.
     }
   });
+  $('button',preview).onclick=()=>preview.close();
+  preview.onclick=e=>{if(e.target===preview)preview.close();};
+  preview.onclose=()=>{
+    movie.pause();
+    movie.removeAttribute('src');
+    movie.load();
+    seedVisibleVideos();
+  };
 
   const filterBtns = $$('[data-wall-filter]');
   filterBtns.forEach(btn => {
@@ -191,17 +196,17 @@
 
   const io = new IntersectionObserver(entries => {
     wallVisible = entries[0].isIntersecting;
-    if (wallVisible && !reduced.matches) {
-      seedVisibleVideos();
-    } else {
-      stopAllWallVideos();
-    }
-  }, { rootMargin: '120px 0px' });
+    refreshPlayback();
+  });
+  function refreshPlayback() {
+    if (wallVisible && !reduced.matches && !document.hidden) seedVisibleVideos();
+    else stopAllWallVideos();
+  }
 
   renderWall();
   io.observe(host);
 
-  setInterval(() => {
-    if (wallVisible && !reduced.matches && !document.hidden) seedVisibleVideos();
-  }, 3200);
+  document.addEventListener('visibilitychange',refreshPlayback);
+  reduced.addEventListener('change',refreshPlayback);
+  setInterval(seedVisibleVideos,2200);
 })();

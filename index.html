@@ -13,6 +13,7 @@
   <script defer src="assets/boardData.js"></script>
   <script defer src="assets/analyticsData.js"></script>
   <script defer src="assets/orbitData.js"></script>
+  <script defer src="assets/heroData.js"></script>
   <script defer src="assets/galleryData.js"></script>
   <script defer src="media/ball/data.js"></script>
   <script defer src="media/banana/data.js"></script>
@@ -26,6 +27,7 @@
   <script defer src="media/supported/data.js"></script>
   <script defer src="assets/board.js"></script>
   <script defer src="assets/player.js"></script>
+  <script defer src="assets/hero.js"></script>
   <script defer src="assets/gallery.js"></script>
   <script defer src="assets/scenes.js"></script>
   <script defer src="assets/wall.js"></script>
@@ -33,17 +35,46 @@
 </head>
 <body id="top">
 <a class="skip" href="#camera">Skip to the videos</a>
-<header class="bar">
+<header class="bar on-cover">
   <div class="wrap">
     <a class="wordmark" href="#top"><img src="assets/mark.svg" alt="" width="38" height="31">MoveCam</a>
     <button class="menu" aria-expanded="false" aria-controls="nav">Sections <i class="chev"></i></button>
     <nav id="nav" aria-label="Page sections">
-      <a href="#abstract">Abstract</a><a href="#leaderboard">Leaderboard</a><a href="#camera">Camera shift</a><a href="#gallery">Gallery</a><a href="#choice">Rank reversal</a><a href="#cues">Depth cues</a><a href="#surfaces">Surfaces</a><a href="#two">Two cameras</a>
+      <a href="#abstract">Abstract</a><a href="#showcase">Scenes</a><a href="#leaderboard">Leaderboard</a><a href="#camera">Camera shift</a><a href="#gallery">Gallery</a><a href="#choice">Rank reversal</a><a href="#cues">Depth cues</a><a href="#surfaces">Surfaces</a><a href="#two">Two cameras</a>
     </nav>
   </div>
 </header>
 <main>
+  <section id="cover" aria-labelledby="cover-title">
+    <div class="shot" aria-hidden="true">
+      <div class="plate">
+        <img src="media/hero/poster.webp" alt="" width="1728" height="1440" fetchpriority="high">
+        <video muted playsinline preload="none"></video>
+      </div>
+    </div>
+    <canvas id="cover-orbit" aria-hidden="true"></canvas>
+    <div class="cover-copy">
+      <h1 id="cover-title">MoveCam</h1>
+      <p>Looks Right Until the Camera Moves</p>
+    </div>
+    <div class="cover-readout" hidden>
+      <span>Virtual camera · Qwen4 Max</span>
+      <span id="cover-measure"></span>
+    </div>
+    <div class="cover-foot">
+      <a href="#abstract">Explore <svg width="16" height="20" viewBox="0 0 16 20" aria-hidden="true"><path d="M8 1v17m-6-6 6 6 6-6"/></svg></a>
+      <label class="orbit-invite" hidden>
+        <span aria-hidden="true">←</span> Drag to orbit <span aria-hidden="true">→</span>
+        <input type="range" id="cover-angle" min="0" max="180" value="0" aria-label="Orbit the virtual camera at frame 9">
+      </label>
+      <div class="cover-actions" hidden>
+        <button id="intro-play">Play</button>
+        <button id="intro-skip">Skip intro</button>
+      </div>
+    </div>
+  </section>
   <header class="intro wrap" id="abstract">
+    <div class="paper-title">
     <div class="mast" aria-hidden="true">
       <svg viewBox="0 0 320 92" fill="none">
         <defs>
@@ -51,9 +82,6 @@
             <stop stop-color="#87afd5"/><stop offset=".5" stop-color="#4077ac"/><stop offset="1" stop-color="#153867"/>
           </radialGradient>
           <g id="camera-icon" fill="#fcfbf8" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round">
-            <rect x="-17" y="-8" width="21" height="16" rx="2"/><path d="M4-4 13-8V8L4 4Z"/>
-          </g>
-          <g id="stage-camera" fill="#181b20" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round">
             <rect x="-17" y="-8" width="21" height="16" rx="2"/><path d="M4-4 13-8V8L4 4Z"/>
           </g>
         </defs>
@@ -73,17 +101,18 @@
         <circle cx="172" cy="47" r="28" stroke="#bf4937" stroke-width="1.9"/>
       </svg>
     </div>
-    <p class="kicker">3D Video Reconstruction Benchmark</p>
-    <h1>Looks Right Until the Camera Moves<span class="sr">:</span></h1>
-    <p class="subtitle">Evaluating 3D Reconstruction from Video</p>
+    <h2>Looks Right Until the Camera Moves<span class="sr">:</span>
+      <span class="subtitle">Evaluating 3D Reconstruction from Video</span>
+    </h2>
     <div class="scale-strip" aria-label="Benchmark overview">
       <div><strong>690</strong><span>Evaluated tasks</span></div>
       <div><strong>480</strong><span>Calibrated clips</span></div>
       <div><strong>13</strong><span>Scene sources</span></div>
       <div><strong>15 + 4</strong><span>Coding &amp; 3D models</span></div>
     </div>
+    </div>
     <div class="abstract">
-      <h2><span>00</span>Abstract</h2>
+      <h3>Abstract</h3>
       <p>Turning a casual video into an interactive 3D world where cameras roam freely and robots act in space requires recovering where objects truly sit in 3D, yet most benchmarks still grade reconstructions from the input camera or rescale them to fit the answer. Pushing an object farther away while scaling it up proportionally leaves its 2D image unchanged, so a scene that looks solid from the recording camera can turn out to be hollow or misplaced once the viewpoint moves, a discrepancy we call the <em>Hollywood effect</em>.</p>
       <p>We measure this effect with <strong>MoveCam</strong>, a benchmark of 690 tasks led by 480 filmed clips with calibrated viewpoints, where each submission is frozen in its own coordinates and scored from withheld cameras on surfaces shown in the video. All 15 coding models and four 3D vision models drop when the camera moves, even after checking their own input renders. On a single video, picking the program that looks closest to the input footage often chooses a worse 3D scene and misleads self revision.</p>
       <p>Crowded tabletops rarely hide such drift because floor contact and neighbours block depth errors, whereas midair objects easily look right on screen while floating off target. Writing 3D scene code still beats lifting depth maps into 3D because code builds solid objects rather than hollow front faces, and trading frames for a second camera resolves most of the remaining midair drift.</p>
@@ -92,12 +121,12 @@
       <div>
         <span class="tk-num">01 · Parallax Drop</span>
         <strong>0.89 → 0.75</strong>
-        <p>Every evaluated coding and 3D vision model drops on withheld cameras; lifted depth maps lose nearly half their score (0.85 → 0.46).</p>
+        <p>Even the leader, Astra 6.3, loses ground when the camera moves. All 19 models do.</p>
       </div>
       <div>
         <span class="tk-num">02 · Self-Revision Trap</span>
         <strong>5.1% Reversed</strong>
-        <p>On individual clips, picking the closer 2D input match reverses the true 3D winner for 1 in 20 non-tied candidate pairs.</p>
+        <p>For pairs separated by more than 0.05 on Input, the better replay can still be the worse reconstruction.</p>
       </div>
       <div>
         <span class="tk-num">03 · Contact vs. Midair</span>
@@ -107,7 +136,7 @@
       <div>
         <span class="tk-num">04 · Stereo Budget</span>
         <strong>0.68 → 0.87</strong>
-        <p>Splitting the same 16 input frames across two viewpoints (8 + 8) resolves midair scale drift on 56 of 60 paired scenes.</p>
+        <p>Splitting 16 frames between two cameras improves Sol 6.2’s Moved score on 56 of 60 clips.</p>
       </div>
     </div>
   </header>
@@ -127,7 +156,12 @@
       </div>
     </div>
     <div class="wall-marquee" id="task-wall"></div>
-    <p class="wrap wall-foot">690 tasks span 480 calibrated real-world recordings and 210 controlled diagnostic clips. Hover any clip to inspect Astra 6.3’s parallax drop; select any tile to open its 3D reconstruction in the <a href="#gallery">48-scene interactive archive ↓</a></p>
+    <p class="wrap wall-foot">A selection from 480 filmed and 210 generated scenes. Hover for Astra 6.3’s Input and Moved scores. Select a clip to see its <a href="#gallery">3D comparison</a> or, for the 16 preview clips, the original footage.</p>
+    <dialog id="clip-preview" aria-labelledby="preview-title">
+      <div><h3 id="preview-title"></h3><button type="button" aria-label="Close preview">Close ×</button></div>
+      <video muted loop controls playsinline preload="none"></video>
+      <p></p>
+    </dialog>
   </section>
 
   <section class="wrap chapter" id="leaderboard">
@@ -179,7 +213,7 @@
         </div>
       </div>
       <div class="pareto-stage">
-        <svg id="pareto-svg" viewBox="0 0 1060 456" role="img" aria-label="Pareto frontier of 3D reconstruction score versus compute"></svg>
+        <svg id="pareto-svg" viewBox="0 0 1060 456" role="group" aria-label="Pareto frontier of 3D reconstruction score versus compute"></svg>
         <div class="chart-tip" id="pareto-tip" hidden></div>
       </div>
       <div class="pareto-foot">
@@ -198,34 +232,34 @@
     </details>
   </section>
 
-  <section class="chapter wrap" id="camera">
-    <div class="eyebrow"><span>02 / Parallax Drift</span><span class="credit">BEHAVE</span></div>
-    <div class="heading"><h2>The Hollywood effect</h2></div>
-    <p class="lead">Watch the player lift the ball to chest height. In the input view, the three blue balls closely follow the red outline. Switch to the side camera and watch where each ball goes.</p>
-    <div id="ball" class="player" role="group" aria-label="Exercise ball comparison"></div>
-    <p class="caption">The red outline traces the true ball, even when the player blocks the camera. At frame 9, Qwen4 Max puts the ball <strong>54 cm too far away</strong> and makes it 18% too large. The two errors nearly cancel in the input view.</p>
-
-    <div class="orbit" id="orbit">
-      <div class="orbit-text">
-        <span class="sub-eyebrow">Virtual Camera Rig · Frame 09</span>
-        <h3>Walk around frame 9</h3>
-        <p>Drag the virtual camera around the ball. At 90° the depth error stretches across the image. From the opposite side, the centres almost line up again.</p>
-        <div class="arc" aria-hidden="true">
-          <svg viewBox="0 0 272 80" fill="none">
-            <path d="M13 68 Q136 -47 259 68" stroke="#535965" stroke-dasharray="3 4"/>
-            <circle cx="136" cy="68" r="6" fill="#7096ca"/>
-            <circle cx="136" cy="68" r="10.5" stroke="#d4624a" stroke-width="1.2" opacity=".75"/>
-            <path id="sight" stroke="#8e949f" d="M136 68V10"/>
-            <use href="#stage-camera" id="lens" transform="translate(136 11) scale(.63) rotate(90)" color="#e6e5e0"/>
-          </svg>
-        </div>
-        <div class="angle"><input type="range" id="degrees" min="0" max="180" step="1" value="90" aria-label="Virtual camera angle"><output for="degrees">90°</output></div>
-        <div class="ticks"><button>0°</button><button>45°</button><button>90°</button><button>135°</button><button>180°</button></div>
+  <section class="chapter" id="camera">
+    <div class="wrap">
+      <div class="eyebrow"><span>02 / Camera shift</span><span class="credit">BEHAVE</span></div>
+      <div class="chapter-title">
+        <h2>The Hollywood effect</h2>
+        <p>The red outline traces the real ball. Pause at frame 9, then switch to a second recording camera 72° away. Where did the blue ball go?</p>
       </div>
-      <div class="orbit-pair">
-        <figure><figcaption>Astra 6</figcaption><canvas width="400" height="300" aria-label="Astra 6 orbit"></canvas><span></span></figure>
-        <figure><figcaption>Qwen4 Max</figcaption><canvas width="400" height="300" aria-label="Qwen4 Max orbit"></canvas><span></span></figure>
-        <p>Distance between the projected centres, in pixels</p>
+      <div id="ball" class="player" role="group" aria-label="Exercise ball comparison"></div>
+      <p class="caption">Qwen4 Max puts the ball <strong>54 cm too far away</strong> and makes it <strong>18% too large</strong>. The errors nearly cancel from the front.</p>
+
+      <div class="orbit" id="orbit">
+        <div class="orbit-text">
+          <span class="sub-eyebrow">Virtual camera · Frame 09</span>
+          <h3>Walk around the ball</h3>
+          <p>Drag the curve past 90°. From behind, the centres nearly line up again. Neither ball has moved.</p>
+          <div class="curve-title">Projected centre error <output for="degrees">90°</output></div>
+          <div class="angle">
+            <span aria-hidden="true">100 px</span><span aria-hidden="true">50</span><span aria-hidden="true">0</span>
+            <svg viewBox="0 0 360 128" preserveAspectRatio="none" aria-hidden="true"></svg>
+            <input type="range" id="degrees" min="0" max="180" step="1" value="90" aria-label="Virtual camera angle">
+          </div>
+          <div class="ticks"><button>0°</button><button>45°</button><button>90°</button><button>135°</button><button>180°</button></div>
+        </div>
+        <div class="orbit-pair">
+          <figure><figcaption>Astra 6</figcaption><canvas width="400" height="300" aria-label="Astra 6 orbit"></canvas><span></span></figure>
+          <figure><figcaption>Qwen4 Max</figcaption><canvas width="400" height="300" aria-label="Qwen4 Max orbit"></canvas><span></span></figure>
+          <p>Distance between the projected centres, in original camera pixels</p>
+        </div>
       </div>
     </div>
   </section>
@@ -234,33 +268,51 @@
     <div class="eyebrow"><span>03 / Scene Archive</span><span class="credit">48 Clips · 13 Sources</span></div>
     <div class="heading">
       <h2>Video gallery</h2>
-      <button id="play-all" aria-pressed="false"></button>
+      <div class="gallery-actions">
+        <label class="source"><span>Collection</span><select id="reel" aria-label="Gallery collection"></select><i class="chev"></i></label>
+        <button id="play-all" aria-pressed="false"></button>
+      </div>
     </div>
-    <p class="lead">How well does a reconstruction hold up from a new angle? Compare three models across 48 scenes from all 13 sources. Open any clip to watch the input video and both views together.</p>
-    <div class="reels" role="group" aria-label="Collections"></div>
+    <p class="lead">Choose a frame and switch cameras or models. The recording stays at the same instant.</p>
     <div class="player" id="collection" role="group" aria-label="Scene comparisons"></div>
+    <div class="filmstrip">
+      <button type="button" aria-label="Scroll to earlier clips"><i class="chev"></i></button>
+      <div class="reels" role="group" aria-label="Choose a gallery clip"></div>
+      <button type="button" aria-label="Scroll to later clips"><i class="chev"></i></button>
+    </div>
   </section>
 
   <section class="chapter wrap" id="choice">
     <div class="eyebrow"><span>04 / Model Selection</span><span class="credit">HO-3D</span></div>
-    <div class="heading"><h2>A change of view reverses the ranking</h2></div>
-    <p class="lead">Sol 6.2 matches the banana’s outline more closely in the input video, but <strong>Opus 5.5 scores higher in all four test views.</strong> At frame 48, Sol’s depth error is 3.13 cm, compared with 1.01 cm for Opus.</p>
-    <div id="banana" class="player" role="group" aria-label="Banana reconstructions by Sol 6.2 and Opus 5.5"></div>
-    <p class="caption">Across all 690 scenes, Input and Moved rank the 15 models in the same order. On individual clips, Moved reverses the order for <strong>5.1% of model pairs</strong> whose Input scores differ by more than 0.05.</p>
+    <div class="chapter-title">
+      <h2>Which one would you keep?</h2>
+      <p class="lead">Look at the tip of the banana and the curve of its underside. Pick the closer match, then test your choice from four more angles.</p>
+    </div>
+    <div id="banana" class="player" role="group" aria-label="Two reconstructions of a banana"></div>
+    <div id="verdict" hidden>
+      <h3>One winner from the front. Another from every other angle.</h3>
+      <p>Sol 6.2 fits the input better, but Opus 5.5 wins all four test views. At frame 48, their depth errors are <strong>3.13 cm</strong> and <strong>1.01 cm</strong>, respectively.</p>
+      <p>Across 690 scenes, the mean rankings agree. On individual clips, the winner flips for <strong>5.1% of model pairs</strong> separated by more than 0.05 on Input.</p>
+    </div>
   </section>
 
   <section class="chapter wrap" id="cues">
     <div class="eyebrow"><span>05 / Spatial Constraints</span><span class="credit">Generated &amp; Filmed</span></div>
-    <div class="heading"><h2>What holds an object in place?</h2></div>
-    <p class="lead">As the objects settle, the floor and neighbouring shapes limit where each one can sit. Now switch to a single block in midair. How far could it move without changing its outline?</p>
+    <div class="chapter-title">
+      <h2>What holds an object in place?</h2>
+      <p>On a crowded floor, moving an object can break contact with its neighbours. In midair there’s no such constraint. Inspect each scene from the side.</p>
+    </div>
     <div id="physics" class="player" role="group" aria-label="Clutter and hovering block comparison"></div>
-    <p class="caption">Among reconstructions scoring at least 0.80 on Input, <strong>0 of 497</strong> in Clutter fell below 0.50 on Moved. For Hover, <strong>86 of 170</strong> did.</p>
+    <div class="constraint-stat">
+      <p><strong>0 <small>of 497</small></strong> accurate Clutter replays fail from a new angle.</p>
+      <p><strong>86 <small>of 170</small></strong> accurate Hover replays fail the same test.</p>
+    </div>
 
     <div class="diag-card" id="collapse-card">
       <div class="diag-head">
         <div>
-          <h4>When a convincing input replay conceals a 3D collapse</h4>
-          <p>Share of runs reaching Input ≥ 0.80 that drop below Moved 0.50 across all 13 sources (425 of 3,756 accurate input replays).</p>
+          <h3>How often does the input view hide a failure?</h3>
+          <p id="collapse-description">Of 3,756 reconstructions with Input ≥ 0.80, 425 fall below 0.50 on Moved. Select a source to see an example.</p>
         </div>
         <div class="seg-group" role="group" aria-label="Collapse chart metric" id="collapse-mode">
           <button data-cm="rate" aria-pressed="true">Hidden collapse %</button>
@@ -270,41 +322,52 @@
       <div id="collapse-chart" class="collapse-grid"></div>
     </div>
 
-    <h3>Follow the shadow</h3>
-    <p class="lead">These blocks grow larger as they move farther away. Their outlines match from the input camera. Look at the shadow on the tiles, then compare the side views.</p>
+    <div class="experiment-title">
+      <h3>Follow the shadow</h3>
+      <p>These blocks grow larger with distance, so their outlines match from the front. Compare the shadows on the tiles, then reveal the side views.</p>
+    </div>
     <div id="shadows" class="player" role="group" aria-label="Shadow and distance comparison"></div>
   </section>
 
-  <section class="chapter wrap" id="surfaces">
+  <section class="chapter" id="surfaces">
+    <div class="wrap">
     <div class="eyebrow"><span>06 / Visibility &amp; Depth</span><span class="credit">DexYCB &amp; ARCTIC</span></div>
-    <div class="heading"><h2>What does the camera see?</h2></div>
-    <h3 id="depth">The missing back of the mug</h3>
-    <p class="lead">As the hand lifts the red bowl, keep an eye on the mug beside it. From the side, a depth map reveals a thin front surface. Even giving VGGT the true depth scale leaves the mug open.</p>
+    <div class="chapter-title" id="depth">
+      <h2>The missing back of the mug</h2>
+      <p>At frame 38 the bowl is in the air. Look at the mug below it. Even with the true depth scale, VGGT reconstructs a thin front surface. The scene program builds a solid wall.</p>
+    </div>
     <div id="bowl" class="player" role="group" aria-label="Multi-object depth comparison"></div>
-    <h3>Which surfaces count?</h3>
-    <p class="lead">The lid opens and the machine turns. Each motion reveals another part of its surface. MoveCam follows those parts across all 16 input frames and checks where they appear in a new view.</p>
+    <div class="experiment-title">
+      <h3>Which surfaces count?</h3>
+      <p>Drag the divider across the coffee machine. Blue surfaces appeared in at least one of the 16 input frames. Amber surfaces stayed hidden and don’t count towards the reference area.</p>
+    </div>
     <div id="coffee" class="player" role="group" aria-label="Observed surfaces of a coffee machine"></div>
-    <p class="caption">Blue marks surfaces seen at least once in the input. Amber marks surfaces that stayed hidden. Only the observed surfaces contribute to the reference area for Moved.</p>
+    </div>
   </section>
 
   <section class="chapter wrap" id="two">
     <div class="eyebrow"><span>07 / Viewpoint Budget</span><span class="credit">ARCTIC &amp; DexYCB</span></div>
-    <div class="heading"><h2>A second camera</h2></div>
-    <p class="lead">Sol 6.2 estimates the box’s depth more accurately with eight frames from each of two cameras than with all 16 frames from camera A.</p>
+    <div class="chapter-title">
+      <h2>A second camera</h2>
+      <p>Keep the test camera fixed. Give Sol 6.2 sixteen images from A, then eight each from A and B. Watch the box move back towards the red outline.</p>
+    </div>
     <div id="boxes" class="player" role="group" aria-label="Box reconstruction with one or two cameras"></div>
-    <p class="caption">A third camera checks the box in each reconstruction. At frame 9, the box in midair sits 32 cm too close with a single input camera. With two cameras, the error along that line of sight falls below a millimetre.</p>
+    <p class="caption">At frame 9, the box in midair sits <strong>32 cm too close</strong> with a single input camera. With two cameras, the error along that line of sight falls below a millimetre.</p>
 
     <div class="diag-card stereo-card" id="stereo-section">
       <div class="diag-head">
         <div>
-          <h4>Across 60 clips: trading half the frames for a second viewpoint</h4>
-          <p>Left: per-clip Moved score for Sol 6.2 before (1×16) and after (2×8) splitting frames across two cameras (56 of 60 improve). Right: median error along camera A’s viewing ray.</p>
+          <h3>Where does the second view help?</h3>
+          <p>Each point is a clip scored for Sol 6.2. Select either outlined point to inspect that box with the current frame allocation.</p>
         </div>
       </div>
       <div class="stereo-grid">
-        <div class="stereo-plot-wrap">
-          <svg id="stereo-svg" viewBox="0 0 460 360" role="img" aria-label="60-clip scatter comparing one camera 16 frames against two cameras 8 frames each"></svg>
-          <div class="chart-tip" id="stereo-tip" hidden></div>
+        <div>
+          <div class="stereo-plot-wrap">
+            <svg id="stereo-svg" viewBox="0 0 460 360" role="group" aria-label="60-clip scatter comparing one camera 16 frames against two cameras 8 frames each"></svg>
+            <div class="chart-tip" id="stereo-tip" hidden></div>
+          </div>
+          <div id="box-links" role="group" aria-label="Inspect box examples"></div>
         </div>
         <div class="ray-bars" id="ray-bars"></div>
       </div>

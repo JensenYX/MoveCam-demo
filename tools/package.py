@@ -31,13 +31,16 @@ def export(out):
     css = re.sub(r'url\((fonts/[^)]+)\)', lambda m:'url('+uri(assets/m[1])+')',css)
     licenses = '\n'.join(f.read_text() for f in sorted((assets/'fonts').glob('*.txt')))
     html = index.read_text().replace('assets/mark.svg',uri(assets/'mark.svg'))
+    # Paint the cover before parsing the embedded video payload.
+    poster=ROOT/'media/hero/poster.webp'
+    html=html.replace('src="media/hero/poster.webp"',f'src="{uri(poster)}"')
     html = html.replace('<link rel="stylesheet" href="assets/site.css">',
                         '<style>\n'+css+'\n/*\n'+licenses+'\n*/\n</style>')
     pattern = r'  <script defer src="([^"]+)"></script>\n'
     order = re.findall(pattern, html)
     html = re.sub(pattern, '', html)
     media = {file.relative_to(ROOT).as_posix(): [MIME[file.suffix], encode(file)]
-             for file in files if file.suffix in ('.webp','.mp4') or file.parent == assets/'brands'}
+             for file in files if file!=poster and (file.suffix in ('.webp','.mp4') or file.parent == assets/'brands')}
     # Decode each video or image on first use and reuse its short URL across view changes.
     setup = """window.embeddedMedia = new Proxy(%s,{
   get(files,key){

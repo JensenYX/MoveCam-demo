@@ -6,22 +6,25 @@ function initGallery(){
   const highlights=['carton','tennis','laptop','truck'];
   const sets=[['Highlights',highlights],...Object.entries(groups)];
   const order=Object.values(groups).flat();
-  const strip=$('.reels');
+  const strip=$('.reels'), reel=$('#reel');
   const playAll=$('#play-all');
-  let tab=0, model=0, view='test', opened=null, continuous=false;
+  let tab=0, model=0, view='test', opened='laptop', continuous=false;
   const groupOf=key=>sets.findIndex(([,keys],i)=>i>0&&keys.includes(key));
-  const poster=(key,file)=>assetPath('media/gallery/'+key+'/'+file+'.webp');
-  const thumb=key=>`<img loading="lazy" src="${poster(key,'thumb')}" alt="">`;
-  const covers=['','drill','bat','iron','mat','bowl','boots','dragon','dump','spin','mixer','chopper','pitcher'];
-  strip.innerHTML=sets.map(([title,keys],n)=>`
-    <button aria-pressed="${!n}" aria-controls="collection" data-reel="${n}">
-      <span>${n?thumb(covers[n]):keys.map(thumb).join('')}</span>${title}
+  sets.forEach(([title],n)=>reel.add(new Option(title,n)));
+  strip.innerHTML=order.map((key,n)=>`
+    <button aria-controls="collection" data-clip="${key}" title="${library[key].name} · ${library[key].source}">
+      <img loading="lazy" src="${assetPath('media/gallery/'+key+'/thumb.webp')}" alt="">
+      <span>${String(n+1).padStart(2,'0')}</span> ${library[key].name}
     </button>`).join('');
   const selectors=$$('button',strip);
+  $$('.filmstrip>button').forEach((el,i)=>el.onclick=()=>{
+    strip.scrollBy({left:(i?1:-1)*strip.clientWidth*.82,behavior:reduced.matches?'instant':'smooth'});
+  });
   function updateStrip(){
-    const current=opened?groupOf(opened):tab;
-    selectors.forEach((b,i)=>b.setAttribute('aria-pressed',i===current));
-    const item=selectors[current];
+    const selected=opened?[opened]:sets[tab][1];
+    reel.value=tab;
+    selectors.forEach(b=>b.setAttribute('aria-pressed',selected.includes(b.dataset.clip)));
+    const item=selectors[order.indexOf(selected[0])];
     if(item.offsetLeft<strip.scrollLeft||item.offsetLeft+item.offsetWidth>strip.scrollLeft+strip.clientWidth){
       strip.scrollLeft=item.offsetLeft-(strip.clientWidth-item.offsetWidth)/2;
     }
@@ -31,8 +34,8 @@ function initGallery(){
   function recording(key,small){
     const d=library[key];
     const title=small?`<button data-action="open-${key}" aria-label="Open ${d.name}">${d.name}<span aria-hidden="true">↗</span></button>`
-      :`Input video<span class="clip-source"> · ${d.source}</span>`;
-    return {key,movie:true,title,label:d.name,marks:d.marks,caption:small?'':d.source,
+      :`Recording · ${d.source}`;
+    return {key,movie:true,title,label:d.name,marks:d.marks,caption:small?'':view==='test'?badge('Input',d.scores[model][0]):'Input camera',
       open:small?'open-'+key:null,poster:'media/gallery/'+key+'/cover.webp',src:'media/gallery/'+key+'/input.mp4'};
   }
   function render(key,v,small){
@@ -40,7 +43,7 @@ function initGallery(){
     const input=v==='input',scores=d.scores[model];
     const title=input?'Input view':`Test view · ${d.angle}°`;
     const caption=small?badge('Input',scores[0])+'<span aria-hidden="true">→</span>'+badge('Moved',scores[1])
-      :input?badge('Input',scores[0]):badge('This view',scores[2])+' · '+badge('Moved',scores[1]);
+      :input?badge('Input',scores[0]):`<span>This view <b>${fixed(scores[2])}</b></span><span>Moved <b>${fixed(scores[1])}</b></span>`;
     return {key,title,caption,label:models[model]+' · '+d.name+' · '+title,
       open:small?'open-'+key:null,src:`media/gallery/${key}/${file}.webp`,held:d.held,
       marks:!input&&d.measured===1?[0]:d.marks,outlines:d.outlines[v],outside:d.outside[file]};
@@ -74,9 +77,10 @@ function initGallery(){
     const details=d.measured===1?'One fixed mesh is shown from 16 input camera positions and one test position.'
       :`Moved combines ${d.count} test views.`;
     return {
-      tools:`<button class="to-grid" data-action="back"><i class="chev"></i>Gallery</button>
-        <strong aria-live="polite">${d.name}</strong>`+modelPicker()+outline,
-      panels:[recording(opened,false),render(opened,'input',false),render(opened,'test',false)],
+      tools:`<button class="to-grid" data-action="back" title="Show four clips from this collection">Four-up</button>
+        <strong aria-live="polite">${d.name}</strong>`+modelPicker()+
+        options('Reconstruction camera',{input:'Input',test:'Test',both:'Both'},view)+outline,
+      panels:[recording(opened,false),...(view==='both'?['input','test']:[view]).map(v=>render(opened,v,false))],
       held:d.held,stamp:(tick,i)=>'Frame '+String(d.times[i]).padStart(2,'0'),
       below:`<span>${observations[opened]} ${details}</span>${controls(order.indexOf(opened),order.length,'scene')}`
     };
@@ -130,6 +134,7 @@ function initGallery(){
       if(id==='back'){
         const key=opened;
         opened=null;
+        if(view==='both')view='test';
         sequence(false);
         refresh();
         framePlayer();
@@ -147,7 +152,13 @@ function initGallery(){
       refresh();
     }
   });
-  selectors.forEach((b,i)=>b.onclick=()=>select(i));
+  reel.onchange=()=>select(+reel.value);
+  selectors.forEach(b=>b.onclick=()=>{
+    opened=b.dataset.clip;
+    tab=groupOf(opened);
+    sequence(false);
+    refresh(true);
+  });
   player.el.onchange=e=>{
     if(!e.target.matches('.gallery-model select'))return;
     model=+e.target.value;
@@ -166,9 +177,14 @@ function initGallery(){
     if(key && library[key]){
       opened=key;
       tab=groupOf(key);
+      // The scrolling wall always reports Astra 6.3, regardless of the last
+      // comparison selected here. Land on that exact clip and reconstruction.
+      model=0;
+      view='both';
       sequence(false);
-      refresh(true,true);
+      refresh(true,!reduced.matches);
       framePlayer();
+      $('.to-grid',player.el).focus({preventScroll:true});
     }else if(groupIndex!=null){
       select(groupIndex);
       framePlayer();

@@ -94,6 +94,14 @@ def contour(mask):
     return ''.join('M'+' '.join(f'{x},{y}' for x,y in cv2.approxPolyDP(c,.85,True)[:,0])+'Z'
                    for c in curves if cv2.contourArea(c)>6)
 
+def orbit_view(orig, target, angle):
+    co,si=np.cos(np.deg2rad(angle)),np.sin(np.deg2rad(angle))
+    rot=np.array([[co,-si,0],[si,co,0],[0,0,1]])
+    mat=orig.m.copy()
+    mat[:3,:3]=rot@orig.m[:3,:3]
+    mat[:3,3]=target+rot@(orig.m[:3,3]-target)
+    return im.View('orbit',mat,orig.k,angle)
+
 def orbit():
     clip=im.Clip(d.BALL)
     t=9
@@ -107,12 +115,7 @@ def orbit():
     folder=MEDIA/'orbit'
     folder.mkdir(parents=True,exist_ok=True)
     for angle in range(181):
-        co,si=np.cos(np.deg2rad(angle)),np.sin(np.deg2rad(angle))
-        rot=np.array([[co,-si,0],[si,co,0],[0,0,1]])
-        mat=orig.m.copy()
-        mat[:3,:3]=rot@orig.m[:3,:3]
-        mat[:3,3]=a+rot@(orig.m[:3,3]-a)
-        view=im.View('orbit',mat,orig.k,angle)
+        view=orbit_view(orig,a,angle)
         center=view.project(a)[0]
         gate=win(view,(*list(center-[185,138.75]),370))
         px=[np.linalg.norm(center-view.project(im.center(f))[0]) for f in preds]
@@ -127,6 +130,108 @@ def orbit():
             sheet(folder/str(angle//16),frames+[frames[-1]]*((-len(frames))%4))
             frames=[]
     save_json('orbitData',data)
+
+def ball_material(folder):
+    """A single high-resolution, view-lit material for the spherical prediction.
+
+    The browser clips this to the actual projected mesh at each angle; the
+    material never defines the silhouette, screen position, or distance.
+    """
+    y,x=np.mgrid[-599.5:600,-599.5:600].astype('float32')/600
+    z=np.sqrt(np.maximum(0,1-x*x-y*y))
+    key=np.clip(-.52*x-.78*y+.35*z,0,1)
+    softbox=np.clip(-.38*x-.55*y+.74*z,0,1)**9
+    edge=(1-z)**3
+    shade=np.array([6,16,34])+key[...,None]**1.3*[54,106,169]
+    shade+=softbox[...,None]*[99,94,72]+edge[...,None]*[49,79,108]
+    shade+=(np.clip(.84*x+.52*y,0,1)**4*z)[...,None]*[26,52,98]
+    # Fine matte grain also prevents visible banding at the terminator.
+    shade+=np.random.default_rng(9).normal(0,4,x.shape)[...,None]
+    assert cv2.imwrite(str(folder/'material.webp'),np.clip(shade,0,255).astype('uint8')[:,:,::-1],
+                       [cv2.IMWRITE_WEBP_QUALITY,92])
+
+def hero_focus(rgb):
+    """Diffuse the background only on the native-resolution opening shot."""
+    assert rgb.shape==(1536,2048,3)
+    def smoothstep(lo,hi,value):
+        t=np.clip((value-lo)/(hi-lo),0,1)
+        return t*t*(3-2*t)
+
+    # Fixed focus transition in sensor rows, at twice the calibrated resolution.
+    far,near=2*296,2*408
+    src=rgb[:near].astype('float32')
+    small=cv2.resize(src,(rgb.shape[1]//4,near//4),interpolation=cv2.INTER_AREA)
+    soft=cv2.bilateralFilter(cv2.GaussianBlur(small,(0,0),1.3),0,145,4.4)
+    soft=cv2.resize(soft,(src.shape[1],near))
+    mid=cv2.GaussianBlur(src,(0,0),3.2)
+    depth=(near-np.arange(near,dtype='float32')[:,None,None])/(near-far)
+    out=mid+(src-mid)*(1-smoothstep(0,.48,depth))+(soft-mid)*smoothstep(.12,1,depth)
+
+    # Keep the red ball sharp when it crosses the face, using only its colour.
+    r,g,b=cv2.split(src)
+    ball=((r-g>30)&(b-g>4)).astype('uint8')
+    ball=cv2.morphologyEx(ball,cv2.MORPH_OPEN,np.ones((9,9),'uint8'))
+    coverage=cv2.GaussianBlur(ball.astype('float32'),(0,0),6)
+    out+=(src-out)*smoothstep(.12,.42,coverage)[...,None]
+    result=rgb.copy()
+    result[:near]=np.clip(np.rint(out),0,255).astype('uint8')
+    return result
+
+def hero():
+    """Only the first two seconds of camera 1 and the frozen frame-9 model."""
+    from gallery import behave_frames
+    clip=im.Clip(d.BALL)
+    spec=d.load(clip.root/'spec.json')
+    folder=MEDIA/'hero'
+    folder.mkdir(parents=True,exist_ok=True)
+    frame=9
+    assert spec['frames']['mirror_index'][frame-1]==859
+    # The calibrated (1024 x 768) image has two native samples per pixel.
+    # Keep this aperture fixed to allow an exact match cut in any viewport.
+    x,y,w,h=0,24,864,720
+    cmd=[imageio_ffmpeg.get_ffmpeg_exe(),'-v','error','-y','-f','rawvideo','-pix_fmt','rgb24',
+         '-s',f'{2*w}x{2*h}','-framerate','24','-i','pipe:0','-an','-map_metadata','-1',
+         '-c:v','libx264','-threads','3','-preset','medium','-crf','17','-pix_fmt','yuv420p',
+         '-g','12','-movflags','+faststart',str(folder/'lift.mp4')]
+    with subprocess.Popen(cmd,stdin=subprocess.PIPE) as proc:
+        for time,rgb in behave_frames(clip,spec,native=True):
+            clean=hero_focus(rgb)
+            plate=clean[2*y:2*(y+h),2*x:2*(x+w)]
+            if time==0 or time==frame-1:
+                name='poster' if time==0 else 'freeze'
+                assert cv2.imwrite(str(folder/(name+'.webp')),plate[:,:,::-1],[cv2.IMWRITE_WEBP_QUALITY,92])
+            proc.stdin.write(plate.tobytes())
+            if time==frame-1:break
+    assert proc.returncode==0 and time==frame-1
+    ball_material(folder)
+
+    # Export the prediction once, not 181 full-screen bitmaps. Each matrix
+    # projects points relative to the reference centre to native pixel offsets.
+    orig=clip.view('input',frame)
+    target=im.center(clip.gt(frame))
+    center=orig.project(target)[0]
+    pred=clip.pred(d.MAX,frame)
+    vertices,triangles,ids=pred
+    indices,faces=np.unique(triangles[ids>=2].ravel(),return_inverse=True)
+    points=vertices[indices]-target
+    model_center=im.center(pred)-target
+    assert np.allclose(np.linalg.norm(points-model_center,axis=1),.32,atol=2e-6)
+    curves=d.load(d.DATA/'case-orbit.json')['curves'][d.MAX]
+    k=orig.k
+    lens=np.array([[k['fx'],0,center[0]-k['cx']],[0,-k['fy'],center[1]-k['cy']],[0,0,-1]])
+    poses=[]
+    for angle in range(181):
+        view=orbit_view(orig,target,angle)
+        depth=(view.m[:3,3]-target)@view.m[:3,2]
+        matrix=lens@view.m[:3,:3].T
+        projected=matrix@model_center
+        distance=np.linalg.norm(projected[:2]/(projected[2]+depth))
+        assert abs(distance-curves[angle])<1e-4
+        poses.append([*matrix.ravel().round(7),round(depth,8)])
+    save_json('heroData',dict(frame=frame,aperture=[x,y,w,h],anchor=(center-[x,y]).round(6).tolist(),
+                              eye=(orig.m[:3,3]-target).round(7).tolist(),center=model_center.round(7).tolist(),
+                              points=points.round(7).tolist(),faces=faces.reshape(-1,3).tolist(),poses=poses))
+    print('Opening shot: 49 frames, registered at',center,'·',len(poses),'verified views')
 
 
 def redact(rgb,key,view,index):
@@ -286,7 +391,8 @@ def example(key):
     (folder/'data.js').write_text('window.clips.'+key+'='+json.dumps(meta,separators=(',',':'))+';\n')
 
 if __name__=='__main__':
-    for item in sys.argv[1:] or ['board',*CASES,'orbit']:
+    for item in sys.argv[1:] or ['board',*CASES,'orbit','hero']:
         if item=='board': board()
         elif item=='orbit': orbit()
+        elif item=='hero': hero()
         else: example(item)
