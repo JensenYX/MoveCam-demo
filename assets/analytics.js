@@ -25,9 +25,11 @@
   if (paretoSvg) {
     const compactPlot = matchMedia('(max-width: 760px)');
     const measure = document.createElement('canvas').getContext('2d');
+    const ciBtn = $('#pareto-ci');
+    const capHalfWidth = 4.5;
     let xMode = 'cost';   // 'cost' | 'tok' | 'wall'
     let yMode = 'novel';  // 'novel' | 'seen' | 'novel60'
-    let showCI = true;
+    let showCI = false;
     let currentSubset = 'all';
 
     const X_META = {
@@ -70,6 +72,7 @@
       // Deterministic multi-anchor label placement avoiding node, label, and frontier-line overlaps
       const placed = [];
       const nodeCircles = pts.map(p => ({ x: p.px, y: p.py, r: p.radius + 2 }));
+      const intervals = pts.filter(p => p.ci);
       const order = [...pts].sort((a, b) => (b.pareto - a.pareto) || (b.y - a.y));
 
       const candidatesPareto = [
@@ -112,13 +115,8 @@
       for (const dx of [36, 56, 76]) {
         for (const dy of [-34, -12, 14, 38]) fallback.push([-dx,dy,'end'], [dx,dy,'start']);
       }
-      const out = new Map();
-      for (const p of order) {
-        measure.font = `${p.pareto ? 600 : 500} ${compact ? 12 : 11.5}px PlusJakarta, sans-serif`;
-        const titleWidth = measure.measureText(p.titleText).width;
-        measure.font = `500 ${compact ? 11 : 10.5}px JetBrainsMono, monospace`;
-        const w = Math.max(titleWidth, measure.measureText(p.subText).width) + 8;
-        const h = 32;
+
+      function place(p, w, h) {
         let best = null, bestPenalty = Infinity;
         const cands = [...(p.pareto ? candidatesPareto : candidatesDom), ...fallback];
 
@@ -135,6 +133,9 @@
           if (x0 < box.l + 2 || x1 > box.r || y0 < box.t - 2 || y1 > box.b - 2) continue;
           if (nodeCircles.some(c => Math.hypot(Math.max(x0-c.x, 0, c.x-x1),
             Math.max(y0-c.y, 0, c.y-y1)) < c.r)) continue;
+          // Intervals for individual scene sources can extend well beyond the logo.
+          if (intervals.some(p => x0 < p.px+capHalfWidth+2 && x1 > p.px-capHalfWidth-2 &&
+            y0 < p.ci.bottom+2 && y1 > p.ci.top-2)) continue;
           if (placed.some(r => x0 < r.x1+7 && x1+7 > r.x0 && y0 < r.y1+3 && y1+3 > r.y0)) continue;
           if (frontierSegs.some(seg => segHitsRect(x0, y0, x1, y1, seg))) continue;
           const tx = Math.max(x0, Math.min(x1, p.px)), ty = Math.max(y0, Math.min(y1, p.py));
@@ -151,6 +152,21 @@
             bestPenalty = penalty;
             best = { lx, ly, anchor, x0, y0, x1, y1, leader: distance > 22 };
           }
+        }
+        return best;
+      }
+
+      const out = new Map();
+      for (const p of order) {
+        measure.font = `${p.pareto ? 600 : 500} ${compact ? 12 : 11.5}px PlusJakarta, sans-serif`;
+        const titleWidth = measure.measureText(p.titleText).width;
+        measure.font = `500 ${compact ? 11 : 10.5}px JetBrainsMono, monospace`;
+        const w = Math.max(titleWidth, measure.measureText(p.subText).width) + 8;
+        let best = place(p, w, 32);
+        // Without a logo, keep the frontier model's name if only one line fits.
+        if (!best && compact && p.ci && p.pareto) {
+          best = place(p, titleWidth + 8, 18);
+          if (best) best.nameOnly = true;
         }
         if (best) {
           placed.push(best);
@@ -173,7 +189,6 @@
       paretoSvg.setAttribute('viewBox', `0 0 ${W} ${H}`);
       paretoTip.hidden = true;
       ciBtn.disabled = yMode !== 'novel';
-      ciBtn.title = ciBtn.disabled ? 'Intervals are available for Moved scores only' : 'Show 95% confidence intervals';
       const pw = box.r - box.l, ph = box.b - box.t;
 
       // Gather valid points
@@ -188,7 +203,6 @@
         raw.push({
           i, name: bm.name, brand: bm.brand, open: am.open,
           x: xv, y: yv, r, sub, am,
-          ci: yMode === 'novel' ? sub.novel_ci : null,
         });
       });
 
@@ -238,8 +252,6 @@
         areaD = `${lineD} L ${box.r},${box.b} L ${box.l},${box.b} Z`;
       }
 
-      const labels = solveLabels(raw, box, frontierSegs, compact);
-
       const yTicks = [0, 0.2, 0.4, 0.6, 0.8, 1.0];
       const activeXTicks = xm.ticks.filter(t => Math.log10(t) >= minLog - 0.02 && Math.log10(t) <= maxLog + 0.02);
 
@@ -278,29 +290,10 @@
           <line id="p-cy" x1="${box.l}" x2="${box.r}" stroke="#9ca3af" stroke-dasharray="3 3"/>
         </g>
 
-        <!-- 95% Bootstrap CI whiskers -->
-        <g class="p-cis">
-          ${showCI ? raw.filter(p => p.ci).map(p => {
-            const y0 = yOf(p.ci[0]).toFixed(1), y1 = yOf(p.ci[1]).toFixed(1), x = p.px.toFixed(1);
-            const col = p.pareto ? '#254f8e' : '#9ca3af';
-            return `<line x1="${x}" y1="${y0}" x2="${x}" y2="${y1}" stroke="${col}" stroke-width="1.2" opacity="0.65"/>
-                    <line x1="${+x - 3.5}" y1="${y0}" x2="${+x + 3.5}" y2="${y0}" stroke="${col}" stroke-width="1.2" opacity="0.65"/>
-                    <line x1="${+x - 3.5}" y1="${y1}" x2="${+x + 3.5}" y2="${y1}" stroke="${col}" stroke-width="1.2" opacity="0.65"/>`;
-          }).join('') : ''}
-        </g>
+        <g class="p-leaders" aria-hidden="true"></g>
+        <g class="p-cis" aria-hidden="true"></g>
 
-        <!-- Leader ticks for displaced labels -->
-        <g class="p-leaders">
-          ${raw.map(p => {
-            const lb = labels.get(p.i);
-            if (!lb || !lb.leader) return '';
-            const tx = Math.max(lb.x0, Math.min(lb.x1, p.px));
-            const ty = Math.max(lb.y0, Math.min(lb.y1, p.py));
-            return `<line x1="${p.px.toFixed(1)}" y1="${p.py.toFixed(1)}" x2="${tx.toFixed(1)}" y2="${ty.toFixed(1)}" stroke="#b8b5ac" stroke-width="0.9"/>`;
-          }).join('')}
-        </g>
-
-        <!-- Circular Brand-Logo Nodes -->
+        <!-- The transparent hit target stays full size in both modes. -->
         <g class="p-nodes">
           ${raw.map(p => {
             const ring = p.pareto ? '#254f8e' : '#b2b0a7';
@@ -309,32 +302,21 @@
             const rNode = p.radius;
             const iconSz = rNode * 1.08;
             return `<g class="p-node ${p.pareto ? 'is-pareto' : 'is-dom'}" data-idx="${p.i}" tabindex="0"
-                       role="button" aria-label="${p.name}: ${ym.short} ${fixed(p.y)}, ${xm.fmt(p.x)}. Watch reconstruction"
-                       transform="translate(${p.px.toFixed(1)},${p.py.toFixed(1)})">
-              <circle r="${rNode}" fill="#ffffff" stroke="${ring}" stroke-width="${sw}" ${dash}/>
+                       role="button" transform="translate(${p.px.toFixed(1)},${p.py.toFixed(1)})">
+              <circle class="p-mark" r="${rNode}" fill="#ffffff" stroke="${ring}" stroke-width="${sw}" ${dash}/>
               <image href="${assetPath('assets/brands/' + p.brand + '.svg')}" x="${-iconSz/2}" y="${-iconSz/2}" width="${iconSz}" height="${iconSz}"/>
+              <circle class="p-hit" r="${rNode}" fill="transparent"/>
             </g>`;
           }).join('')}
         </g>
+        <g class="p-labels"></g>`;
 
-        <!-- Collision-resolved direct annotations -->
-        <g class="p-labels">
-          ${raw.map(p => {
-            const lb = labels.get(p.i);
-            if (!lb) return '';
-            return `<g class="p-label ${p.pareto ? 'is-pareto' : 'is-dom'}" data-idx="${p.i}">
-              <text x="${lb.lx.toFixed(1)}" y="${lb.ly.toFixed(1)}" text-anchor="${lb.anchor}" class="p-lbl-name">${p.titleText}</text>
-              <text x="${lb.lx.toFixed(1)}" y="${(lb.ly + 12.5).toFixed(1)}" text-anchor="${lb.anchor}" class="p-lbl-val">${p.subText}</text>
-            </g>`;
-          }).join('')}
-        </g>`;
-
+      const nodes = $$('.p-node', paretoSvg);
       const cross = $('#p-cross', paretoSvg), cxLine = $('#p-cx', paretoSvg), cyLine = $('#p-cy', paretoSvg);
       const showPointTip = p => {
         cross.removeAttribute('hidden');
         cxLine.setAttribute('x1', p.px); cxLine.setAttribute('x2', p.px);
         cyLine.setAttribute('y1', p.py); cyLine.setAttribute('y2', p.py);
-        const ciTxt = p.sub.novel_ci ? ` [${fixed(p.sub.novel_ci[0])}, ${fixed(p.sub.novel_ci[1])}]` : '';
         const costLine = p.sub.cost != null
           ? `<div><span>API cost / scene</span><b>$${p.sub.cost.toFixed(2)}</b></div>` +
             (currentSubset === 'all' && p.am.main_usd ? `<div><span>Full 690-scene total</span><b>$${p.am.main_usd.toLocaleString()}</b></div>` : '')
@@ -342,7 +324,8 @@
         paretoTip.innerHTML = `
           <div class="tip-title"><img src="${assetPath('assets/brands/' + p.brand + '.svg')}" width="14" height="14" alt=""><strong>${p.name}</strong>${p.pareto ? '<em>Frontier</em>' : ''}</div>
           <div class="tip-rows">
-            <div><span>Moved (unseen)</span><b>${fixed(p.r.novel)}${ciTxt}</b></div>
+            <div><span>Moved (unseen)</span><b>${p.ci ? p.r.novel.toFixed(4) : fixed(p.r.novel)}</b></div>
+            ${p.ci ? `<div><span>95% CI</span><b>${p.ci.text}</b></div>` : ''}
             <div><span>Input · Gap</span><b>${fixed(p.r.seen)} · −${fixed(p.r.gap)}</b></div>
             ${costLine}
             <div><span>Tokens / scene</span><b>${Math.round(p.sub.tok / 1000)}k (${Math.round(p.sub.in_tok / 1000)}k in + ${Math.round(p.sub.out_tok / 1000)}k out)</b></div>
@@ -359,8 +342,8 @@
         paretoTip.style.top = Math.max(0, Math.min(wrapRect.height-h, relY-36)) + 'px';
       };
 
-      $$('.p-node', paretoSvg).forEach(el => {
-        const p = raw.find(item => item.i === Number(el.dataset.idx));
+      nodes.forEach((el, index) => {
+        const p = raw[index];
         el.onpointerenter = el.onfocus = () => showPointTip(p);
         el.onpointerleave = () => { cross.setAttribute('hidden', ''); paretoTip.hidden = true; };
         el.onblur = () => { cross.setAttribute('hidden', ''); paretoTip.hidden = true; };
@@ -370,10 +353,69 @@
           $('#camera')?.scrollIntoView({ behavior: reduced.matches ? 'auto' : 'smooth' });
         };
         el.onclick = activate;
-        const label = $(`.p-label[data-idx="${p.i}"]`, paretoSvg);
-        if (label) label.onclick = activate;
         el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate(); } };
       });
+
+      // Keep the nodes mounted so the logos can shrink in place. Only the
+      // marker changes size; both endpoints use the same scale as the mean.
+      function updateIntervals() {
+        const active = showCI && !ciBtn.disabled;
+        ciBtn.setAttribute('aria-pressed', active);
+        ciBtn.title = ciBtn.disabled ? 'Intervals are available for Moved scores only'
+          : `${active ? 'Hide' : 'Show'} 95% confidence intervals`;
+        raw.forEach((p, index) => {
+          const bounds = active && p.sub.novel_ci;
+          p.ci = bounds && {
+            top: yOf(bounds[1]), bottom: yOf(bounds[0]),
+            text: `[${bounds[0].toFixed(4)}, ${bounds[1].toFixed(4)}]`,
+          };
+          const node = nodes[index];
+          const radius = p.ci ? Math.min(2.5, Math.max(1.3, (p.ci.bottom-p.ci.top)/4)) : p.radius;
+          node.classList.toggle('has-ci', !!p.ci);
+          $('.p-mark', node).setAttribute('r', radius);
+          const score = p.ci ? `${p.y.toFixed(4)}, 95% CI ${p.ci.text}` : fixed(p.y);
+          node.setAttribute('aria-label', `${p.name}: ${ym.short} ${score}, ${xm.fmt(p.x)}. Watch reconstruction`);
+        });
+        $('.p-cis', paretoSvg).innerHTML = raw.filter(p => p.ci).map(p => {
+          const x = +p.px.toFixed(1), {top, bottom} = p.ci;
+          return `<g data-idx="${p.i}" stroke="${p.pareto ? 'var(--blue)' : 'var(--quiet)'}">
+            <line x1="${x}" x2="${x}" y1="${top}" y2="${bottom}"/>
+            <line x1="${x-capHalfWidth}" x2="${x+capHalfWidth}" y1="${top}" y2="${top}"/>
+            <line x1="${x-capHalfWidth}" x2="${x+capHalfWidth}" y1="${bottom}" y2="${bottom}"/>
+          </g>`;
+        }).join('');
+
+        updateLabels();
+      }
+
+      function updateLabels() {
+        const labels = solveLabels(raw, box, frontierSegs, compact);
+        $('.p-leaders', paretoSvg).innerHTML = raw.map(p => {
+          const lb = labels.get(p.i);
+          if (!lb || !lb.leader) return '';
+          const tx = Math.max(lb.x0, Math.min(lb.x1, p.px));
+          const ty = Math.max(lb.y0, Math.min(lb.y1, p.py));
+          return `<line x1="${p.px.toFixed(1)}" y1="${p.py.toFixed(1)}" x2="${tx.toFixed(1)}" y2="${ty.toFixed(1)}" stroke="#b8b5ac" stroke-width="0.9"/>`;
+        }).join('');
+        $('.p-labels', paretoSvg).innerHTML = raw.map(p => {
+          const lb = labels.get(p.i);
+          if (!lb) return '';
+          return `<g class="p-label ${p.pareto ? 'is-pareto' : 'is-dom'}" data-idx="${p.i}">
+            <text x="${lb.lx.toFixed(1)}" y="${lb.ly.toFixed(1)}" text-anchor="${lb.anchor}" class="p-lbl-name">${p.titleText}</text>
+            ${lb.nameOnly ? '' : `<text x="${lb.lx.toFixed(1)}" y="${(lb.ly + 12.5).toFixed(1)}" text-anchor="${lb.anchor}" class="p-lbl-val">${p.subText}</text>`}
+          </g>`;
+        }).join('');
+        nodes.forEach((node, index) => {
+          const label = $(`.p-label[data-idx="${node.dataset.idx}"]`, paretoSvg);
+          if (label) label.onclick = node.onclick;
+          if (!paretoTip.hidden && node.matches(':hover, :focus')) showPointTip(raw[index]);
+        });
+      }
+      ciBtn.onclick = () => {
+        showCI = !showCI;
+        updateIntervals();
+      };
+      updateIntervals();
     }
 
     $$('#pareto-x button').forEach(btn => {
@@ -390,14 +432,6 @@
         drawPareto();
       };
     });
-    const ciBtn = $('#pareto-ci');
-    if (ciBtn) {
-      ciBtn.onclick = () => {
-        showCI = !showCI;
-        ciBtn.setAttribute('aria-pressed', showCI);
-        drawPareto();
-      };
-    }
     document.addEventListener('board-source-change', e => {
       currentSubset = e.detail;
       drawPareto();

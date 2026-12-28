@@ -916,8 +916,9 @@ footer a:last-child:hover{color:var(--ink)}
 .pareto-head h3,.diag-head h3{margin:0;font-size:clamp(21px,2.2vw,26px);letter-spacing:-.028em}
 .pareto-head p,.diag-head p{font-size:13.5px;color:var(--quiet);margin-top:4px;max-width:620px}
 .pareto-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.ci-toggle{font:500 11.5px/1 var(--mono);padding:7px 10px;border:1px solid var(--border);border-radius:4px;background:var(--paper);color:var(--quiet);min-height:32px}
-.ci-toggle[aria-pressed=true]{background:var(--surface);color:var(--ink);border-color:var(--ink);font-weight:600}
+.ci-toggle{font:500 11.5px/1 var(--mono);padding:7px 10px;border:1px solid var(--border);border-radius:4px;background:var(--paper);color:var(--quiet);min-height:32px;transition:background-color .14s,color .14s,border-color .14s}
+.ci-toggle:where(:enabled:hover){border-color:var(--blue);color:var(--blue)}
+.ci-toggle[aria-pressed=true]{background:var(--blue);color:white;border-color:var(--blue);font-weight:600}
 .ci-toggle:disabled{opacity:.5;cursor:default}
 
 .pareto-stage,.stereo-plot-wrap{position:relative;width:100%}
@@ -927,8 +928,16 @@ footer a:last-child:hover{color:var(--ink)}
 .axis-num{font:500 11px var(--mono);fill:#6b7079}
 .axis-cap{font:500 10.5px var(--mono);letter-spacing:.11em;fill:#6b7079}
 .better-cap{font:600 10.5px var(--mono);letter-spacing:.09em;fill:var(--blue)}
-.p-node{cursor:pointer;transition:transform .15s ease}
-.p-node:hover circle,.p-node:focus-visible circle{stroke-width:2.6;stroke:var(--ink)}
+.p-cis{pointer-events:none}
+.p-cis line{stroke-width:1.4;vector-effect:non-scaling-stroke}
+.p-node{cursor:pointer}
+.p-mark{transition:r .22s cubic-bezier(.2,.75,.22,1),fill .16s,stroke .16s,stroke-width .16s}
+.p-node image{transform-box:fill-box;transform-origin:center;transition:transform .22s cubic-bezier(.2,.75,.22,1),opacity .14s}
+.p-node:not(.has-ci):is(:hover,:focus-visible) .p-mark{stroke-width:2.6;stroke:var(--ink)}
+.p-node.has-ci image{opacity:0;transform:scale(.18)}
+.p-node.has-ci .p-mark{fill:var(--quiet);stroke:var(--surface);stroke-width:.9;stroke-dasharray:none}
+.p-node.has-ci.is-pareto .p-mark{fill:var(--blue)}
+.p-node.has-ci:is(:hover,:focus-visible) .p-mark{fill:var(--ink)}
 .p-label{cursor:pointer}
 .p-lbl-name{font:600 11.5px var(--sans);fill:var(--ink)}
 .p-label.is-dom .p-lbl-name{font-weight:500;fill:#4b5058}
@@ -945,6 +954,8 @@ footer a:last-child:hover{color:var(--ink)}
 .s-pt:hover circle,.s-pt:hover polygon{stroke-width:2.2}
 
 .chart-tip{position:absolute;z-index:15;width:min(254px,100%);background:var(--stage);color:var(--stage-ink);border:1px solid #2b2f38;border-radius:5px;padding:11px 13px;box-shadow:0 14px 30px -10px rgba(14,16,20,.42);pointer-events:none;font-size:12px}
+#pareto-tip{width:min(312px,100%)}
+#pareto-tip .tip-title img{width:18px;height:18px;padding:2px;border-radius:50%;background:#fff}
 .tip-title{display:flex;align-items:center;gap:7px;padding-bottom:7px;margin-bottom:7px;border-bottom:1px solid var(--stage-line)}
 .tip-title strong{color:#fff;font:600 13px/1.2 var(--sans)}
 .tip-title em{margin-left:auto;font:500 10px/1 var(--mono);font-style:normal;text-transform:uppercase;letter-spacing:.06em;color:var(--blue-stage)}
@@ -959,6 +970,11 @@ footer a:last-child:hover{color:var(--ink)}
 .legend-frontier{width:16px;height:2px;background:var(--blue);display:inline-block}
 .legend-node-p,.legend-node-d{width:10px;height:10px;border-radius:50%;background:#fff;border:2px solid var(--blue);display:inline-block}
 .legend-node-d{border:1.5px dashed #8d929c}
+.legend-node-p{color:var(--blue)}
+.pareto-card:has(.ci-toggle[aria-pressed=true]) :is(.legend-node-p,.legend-node-d){
+  height:12px;border:solid currentColor;border-width:1px 0;border-radius:0;
+  background:radial-gradient(circle,currentColor 2px,transparent 2.5px),linear-gradient(currentColor,currentColor) center/1.4px 100% no-repeat;
+}
 .pareto-note{margin-left:auto;font-family:var(--sans);font-weight:400;font-size:12.5px}
 
 /* 5. Chapter 05 Hidden Collapse Diagnostic & Chapter 07 Stereo Explorer */

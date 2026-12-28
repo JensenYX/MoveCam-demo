@@ -39,6 +39,8 @@ async function drag(page,selector,from,to){
   if(page.viewport().hasTouch){
     await page.touchscreen.touchStart(x+from*w,y);
     for(let i=1;i<=5;i++)await page.touchscreen.touchMove(x+(from+(to-from)*i/5)*w,y);
+    // Release at rest. A synthetic fling makes Chromium consume the next tap.
+    await delay(150);
     await page.touchscreen.touchEnd();
   }else{
     await page.mouse.move(x+from*w,y);
@@ -173,19 +175,52 @@ async function run(browser,width){
   assert.equal(await page.$$eval('#matrix-view tbody:first-of-type tr',els=>els.length),15);
   await page.$eval('[data-msort="cm"]',e=>e.click());
   await page.$eval('[data-board-view="drop"]',e=>e.click());
+  const checkCI=async enabled=>{
+    assert.equal(await page.$eval('#pareto-ci',e=>e.getAttribute('aria-pressed')),String(enabled));
+    const failures=await page.$eval('#pareto-svg',(svg,enabled)=>{
+      const grid=$$('.p-grid line',svg).filter(l=>l.y1.baseVal.value===l.y2.baseVal.value);
+      const zero=grid[0].getBoundingClientRect().top, one=grid.at(-1).getBoundingClientRect().top;
+      const y=score=>zero+(one-zero)*score;
+      return $$('.p-node',svg).filter(node=>{
+        const id=node.dataset.idx, mark=$('.p-mark',node).getBoundingClientRect();
+        const hit=$('.p-hit',node).getBoundingClientRect();
+        const logo=getComputedStyle($('image',node)).opacity;
+        const lines=$$(`.p-cis [data-idx="${id}"] line`,svg);
+        if(!enabled)return lines.length||logo!=='1'||Math.abs(mark.width-hit.width)>.1;
+        if(lines.length!==3||logo!=='0'||hit.width<=mark.width)return true;
+        // A line in the DOM isn't enough: both caps must clear the marker
+        // and land on the actual bounds in the rendered chart.
+        const [lo,hi]=analyticsData.models[id].sub[$('#source').value].novel_ci;
+        const [,top,bottom]=lines.map(l=>l.getBoundingClientRect());
+        return top.top>=mark.top||bottom.top<=mark.bottom||top.width<=mark.width||
+          Math.abs(top.top-y(hi))>.1||Math.abs(bottom.top-y(lo))>.1;
+      }).map(n=>n.dataset.idx);
+    },enabled);
+    assert.deepEqual(failures,[],`Incorrect confidence intervals at ${width}px`);
+    const tip=await page.$eval('.p-node[data-idx="0"]',node=>{
+      node.focus({preventScroll:true});
+      return $('#pareto-tip').textContent;
+    });
+    if(enabled)assert.match(tip,/95% CI\s*\[0\.7376, 0\.7639\]/);
+    else assert.doesNotMatch(tip,/95% CI|\[/);
+  };
   assert.equal(await page.$$eval('#pareto-svg .p-node',els=>els.length),12);
+  await checkCI(false);
+  await action('#pareto-ci');
+  await checkCI(true);
   await page.$eval('[data-px="tok"]',e=>e.click());
   assert.equal(await page.$$eval('#pareto-svg .p-node',els=>els.length),15);
+  await checkCI(true);
   await page.$eval('[data-px="wall"]',e=>e.click());
   assert.equal(await page.$$eval('#pareto-svg .p-node',els=>els.length),15);
-  await action('#pareto-ci');
-  assert.equal(await page.$('#pareto-svg .p-cis line'),null);
-  await action('#pareto-ci');
-  assert.ok(await page.$('#pareto-svg .p-cis line'));
+  await checkCI(true);
   for(const metric of ['seen','novel60','novel']){
     await action(`[data-py="${metric}"]`);
     assert.equal(await page.$eval('#pareto-ci',e=>e.disabled),metric!=='novel');
+    await checkCI(metric==='novel');
   }
+  await action('#pareto-ci');
+  await checkCI(false);
   await page.$eval('.p-node[data-idx="7"]',el=>el.focus());
   assert.equal(await page.$eval('#pareto-tip',el=>el.hidden),false);
   await page.keyboard.press('Enter');
